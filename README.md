@@ -57,6 +57,42 @@ fixtures that answer through the *same* decoding path. Demo mode has three scena
 `standard` (multisig admin), `eoa` (single-key admin), `mixed` (both slot families
 populated) — so you can watch the findings engine change its verdict.
 
+## Deploy from the dashboard
+
+The Worker needs your Cloudflare account, so this part is yours to click. No terminal, no
+token to create — Cloudflare's build service reads `wrangler.toml` itself.
+
+1. <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Workers** →
+   **Import a repository** (the "Connect to Git" flow).
+2. Authorise the **Cloudflare Workers GitHub App** for the `Dashboard-cloudflare`
+   repository. This matters: the repo is **private**, and the one-click
+   `deploy.workers.cloudflare.com` button only works for public repositories, so use this
+   flow instead of the button.
+3. Pick branch `main`. Build command: leave blank. Deploy command: `npx wrangler deploy`
+   (Cloudflare pre-fills it from `package.json`).
+4. **Deploy**. First build takes ~30–60 s, then you get
+   `fiat-token-proxy-monitor.<your-subdomain>.workers.dev`.
+
+That URL is permanent, has real network access, and is where browser-direct mode and
+Cloudflare Access (§7c in `docs/operations.md`) actually mean something. Every later push
+to `main` redeploys automatically.
+
+Optional, once deployed: `GET /api/health` should return `"ok": true`; put the hostname in
+`wrangler.toml`'s `[vars]` later only if you need `DEMO`, `RPC_*`, `ACCESS_*` or
+`DIRECT_ENDPOINTS`.
+
+### Prove it before you deploy
+
+The local dev server is Node; the deployed Worker is `workerd`. Both can be checked offline:
+
+```bash
+npm run preview      # wrangler dev --local: the real runtime, real asset binding
+npm test             # 12 suites, including the single-file, docs and UI renders
+```
+
+`npm run preview` serves the same page from the same `public/` directory through the same
+`src/worker.js` you are about to ship, so anything that renders there renders in production.
+
 ## Verify against real chains
 
 Fixtures prove the decoding logic; only a live run proves it against real bytes.
