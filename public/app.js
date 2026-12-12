@@ -69,15 +69,42 @@ function toast(message) {
 /* ------------------------------------------------------------------ boot */
 
 async function boot() {
+  await loadIdentity();
   try {
     const response = await fetch('/api/chains');
     const data = await response.json();
+    if (!response.ok || data.ok === false) {
+      // Most often a 401 from Cloudflare Access: say so instead of drawing an
+      // empty chain picker that looks like a bug.
+      showError(data.error || `Could not load chain list (HTTP ${response.status})`, data.detail || data.hint || '');
+      return;
+    }
     state.chains = data.chains || [];
     renderChainOptions();
     restoreFromHash();
     await inspect();
   } catch (error) {
     showError('Could not load chain list', error.message);
+  }
+}
+
+/**
+ * Show who the current Access session belongs to, when Access is configured.
+ * Never fails loudly: on an open deployment (or a dev server without the
+ * route) the chip simply stays hidden.
+ */
+async function loadIdentity() {
+  const chip = $('#auth-chip');
+  if (!chip) return;
+  try {
+    const response = await fetch('/api/whoami');
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data.access !== 'enforced') return;
+    chip.textContent = data.email ? `signed in · ${data.email}` : 'signed in';
+    chip.classList.remove('hidden');
+  } catch {
+    /* identity is cosmetic */
   }
 }
 

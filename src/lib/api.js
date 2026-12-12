@@ -74,7 +74,24 @@ export async function handleApi(url, env = {}, options = {}) {
       demoAvailable: true,
       demoScenarios: DEMO_SCENARIOS,
       chains: CHAINS.map((chain) => chain.key),
+      // 'off' means no Access policy is configured; 'enforced' means every
+      // /api call had to carry a valid Cf-Access-Jwt-Assertion.
+      access: options.access?.mode === 'enforced' ? 'enforced' : 'off',
       now: new Date().toISOString(),
+    });
+  }
+
+  if (path === '/api/whoami') {
+    const mode = options.access?.mode === 'enforced' ? 'enforced' : 'off';
+    return json({
+      ok: true,
+      access: mode,
+      email: options.access?.email ?? null,
+      sub: options.access?.sub ?? null,
+      note:
+        mode === 'off'
+          ? 'No Cloudflare Access policy is configured, so the dashboard is open to anyone with the URL.'
+          : 'This request carried a valid Cloudflare Access session.',
     });
   }
 

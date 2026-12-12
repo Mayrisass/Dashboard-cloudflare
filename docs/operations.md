@@ -214,6 +214,54 @@ Bear in mind that `test/security.check.mjs` asserts the file matches
 `src/lib/security.js` and that framing is *not* blocked, so update both the constant and
 that assertion — the failure is the point: it stops a silent, unintended policy change.
 
+## 7c. Requiring a sign-in (Cloudflare Access)
+
+The dashboard has no accounts of its own: it only reads public chain state, so there is
+no password to store and nothing to leak. If you still want only approved people to open
+it, put **Cloudflare Access** in front. It is free for up to 50 users and signs people in
+with a one-time code sent to their email — no passwords, nothing to reset.
+
+### The click-by-click version (no terminal)
+
+1. Deploy the Worker once (README §"Deploy from the dashboard"), so you have a hostname.
+2. In the Cloudflare dashboard open **Zero Trust → Access → Applications → Add an
+   application → Self-hosted**.
+3. Application domain: the Worker hostname from step 1. Give it any name.
+4. Add a policy: **Action = Allow**, **Include = Emails**, and list the addresses that
+   may open the dashboard. Add a second rule **Action = Block**, **Include = Everyone**
+   if you want to be explicit about everybody else.
+5. Save. Copy the **Application Audience (AUD) Tag** from the application's *Overview*
+   tab.
+6. Worker → **Settings → Variables and Secrets**, add two **plain-text** variables:
+   `ACCESS_TEAM_DOMAIN` = `your-team.cloudflareaccess.com` and `ACCESS_AUD` = the tag
+   from step 5. (Neither is a secret; the AUD tag is public by design.)
+7. Open the hostname in a private window. You get the Access sign-in page, and an email
+   code lets you in. The dashboard then shows a small `signed in · you@example.com`
+   chip next to the mode badge.
+
+### Why the Worker checks again
+
+Access runs **at the edge, before the Worker**. That covers the HTML but not every way a
+Worker can be reached: the same code answers on `*.workers.dev`, on a custom domain, on a
+service binding, or if the Access application is scoped to a path. So the Worker verifies
+the `Cf-Access-Jwt-Assertion` header itself (`src/lib/access.js`):
+
+* Off unless **both** variables are set — an unconfigured deployment behaves exactly as
+  before, and `/api/health` reports `"access": "off"`.
+* **RS256 only.** `alg: none` and `HS*` are refused before any key is fetched.
+* `iss`, `aud`, `exp` and `nbf` are checked, with ±60 s of clock skew.
+* The signing keys come from `https://<team>/cdn-cgi/access/certs`, cached for 10 minutes
+  with a single in-flight request; a *failed* fetch is deliberately not cached.
+* Unverifiable requests fail **closed** with `503` — if the keys cannot be read, the
+  Worker cannot tell a real session from a forged one.
+* `/api/whoami` returns the verified address, which is what the chip displays.
+
+Static assets (`/`, `/app.js`, …) are served by Cloudflare's edge and never reach this
+code, so **the Access application itself is what protects them** — the JWT check is
+defence in depth for `/api/*`, not a replacement for the policy. `test/access.check.mjs`
+generates real RS256 key pairs and asserts each refusal above, including the forged
+signature, the swapped payload, the wrong audience and the rotated `kid`.
+
 ## 8. Honest limitations
 
 * **No storage proofs.** The dashboard trusts whichever RPC it is configured with. A

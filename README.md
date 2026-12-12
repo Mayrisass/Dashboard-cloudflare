@@ -82,9 +82,11 @@ browser imports `public/lib/*`, generated from `src/lib/*` by `npm run sync:web`
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/health` | liveness, demo state, chain keys |
+| `GET /api/health` | liveness, demo state, chain keys, `access: enforced \| off` |
+| `GET /api/whoami` | the Access-verified email and whether a policy is enforced |
 | `GET /api/chains` | chains, chain ids, explorers, preset addresses |
 | `GET /api/scan` | full inspection — see below |
+| `GET /api/endpoints` | public RPC hosts for browser-direct mode (`?chain=`) |
 | `GET /api/monitor/state` | watchlist, stored snapshots, which state backend is live |
 | `POST /api/monitor/run` | run the monitor now (`x-monitor-token`), `?dry=1` skips the webhook |
 
@@ -246,6 +248,16 @@ Refresh it deliberately against a local clone:
 git clone --depth 1 https://github.com/circlefin/stablecoin-evm /tmp/stablecoin-evm
 npm run surface:refresh -- --repo=/tmp/stablecoin-evm
 ```
+
+### Requiring a sign-in
+
+No accounts are built in — the dashboard only reads public chain state. To restrict who
+can open it, put **Cloudflare Access** (Zero Trust, free ≤ 50 users, email one-time code)
+in front of the hostname and set `ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` on the Worker; it
+then verifies the Access JWT on every `/api` call and answers `401` otherwise. Off when
+unset. Step-by-step, no terminal: `docs/operations.md` §7c. `test/access.check.mjs` mints
+real RS256 tokens and asserts the refusals — expired, forged, wrong audience, wrong team,
+`alg=none`, tampered payload, rotated `kid`, unreachable cert endpoint.
 
 ## Security posture
 
