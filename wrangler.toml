@@ -53,6 +53,20 @@ enabled = true
 # DEMO = "1"
 # DEMO_MODE = "1"
 
+# ---------------------------------------------------------------------------
+# Cloudflare Access (optional, recommended for a public deployment)
+#
+# With these two set, every /api/* request must carry a valid Access JWT and is
+# refused with 401 otherwise; without them the Worker behaves exactly as before.
+# Neither value is a secret — the audience tag is public by design.
+#
+#   ACCESS_TEAM_DOMAIN = "your-team.cloudflareaccess.com"
+#   ACCESS_AUD         = "<Application Audience (AUD) Tag from the Access app>"
+#
+# ACCESS_AUD accepts a comma-separated list, so one Worker can serve several
+# Access applications (for example a demo app and an owner-only app).
+# ---------------------------------------------------------------------------
+
 # Per-chain RPC overrides (set with `wrangler secret put` or here).
 # RPC_ETHEREUM = "https://eth-mainnet.public.blastapi.io"
 # RPC_POLYGON  = "https://polygon-bor-rpc.publicnode.com"

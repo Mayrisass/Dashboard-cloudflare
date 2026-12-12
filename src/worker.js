@@ -11,11 +11,13 @@ import { handleApi } from './lib/api.js';
 import { runMonitor } from './lib/monitor.js';
 import { withSecurityHeaders } from './lib/security.js';
 import { clientIp } from './lib/ratelimit.js';
+import { guardAccess } from './lib/access.js';
 
 export default {
   /**
    * @param {Request} request
-   * @param {{ ASSETS: { fetch: (req: Request) => Promise<Response> }, DEMO?: string, RPC_ETHEREUM?: string }} env
+   * @param {{ ASSETS: { fetch: (req: Request) => Promise<Response> }, DEMO?: string, RPC_ETHEREUM?: string,
+   *           ACCESS_TEAM_DOMAIN?: string, ACCESS_AUD?: string }} env
    * @param {{ waitUntil: (p: Promise<any>) => void }} ctx
    */
   async fetch(request, env, ctx) {
@@ -40,12 +42,20 @@ export default {
         });
       }
 
+      // Cloudflare Access, when configured, must hold for /api/* too: the edge
+      // policy covers the dashboard's hostname, but a Worker is also reachable
+      // through workers.dev, a custom domain or a service binding.
+      const access = {};
+      const denied = await guardAccess(request, env, { state: access });
+      if (denied) return withSecurityHeaders(denied);
+
       const response = await handleApi(url, env, {
         cache: typeof caches !== 'undefined' && caches.default ? caches.default : null,
         waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : null,
         method: request.method,
         headers: request.headers,
         ip: clientIp(request.headers),
+        access,
       });
 
       const withCors = new Response(response.body, response);
