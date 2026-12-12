@@ -1,0 +1,143 @@
+/**
+ * API layer checks: routing, validation, the demo toggle, error shape, and the
+ * edge-cache path (which demo mode skips, so it needs a fake cache to exercise
+ * the clone-and-store logic that only runs live).
+ */
+
+import { handleApi } from '../src/lib/api.js';
+import { createMockFetch } from '../src/lib/mock-rpc.js';
+
+const ADDRESS = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+let fails = 0;
+
+const check = (label, condition, extra) => {
+  if (!condition) fails++;
+  console.log(`${condition ? 'PASS' : 'FAIL'} ${label}${condition || extra === undefined ? '' : `\n  ${extra}`}`);
+};
+
+const call = async (path, env = {}, options = {}) => {
+  const response = await handleApi(new URL(`https://monitor.example${path}`), env, options);
+  const body = await response.json().catch(() => null);
+  return { status: response.status, body, headers: response.headers };
+};
+
+function fakeCache() {
+  const store = new Map();
+  return {
+    store,
+    async match(request) {
+      const hit = store.get(request.url);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(request, response) {
+      store.set(request.url, response);
+    },
+  };
+}
+
+/* ---------------------------------------------------------------- routing */
+
+const health = await call('/api/health');
+check('health 200', health.status === 200);
+check('health ok', health.body?.ok === true);
+check('health lists chains', Array.isArray(health.body?.chains) && health.body.chains.includes('ethereum'));
+
+const chains = await call('/api/chains');
+check('chains 200', chains.status === 200);
+check('chains carry explorer urls', chains.body.chains.every((chain) => chain.explorer?.startsWith('https://')));
+check('chains carry presets', chains.body.chains.every((chain) => Array.isArray(chain.presets) && chain.presets.length > 0));
+check('chains do not leak rpc urls', JSON.stringify(chains.body).includes('http') &&
+  !chains.body.chains.some((chain) => 'rpc' in chain || 'rpcFallbacks' in chain));
+
+const missing = await call('/api/scan?chain=ethereum&demo=1');
+check(
+  'scan defaults to the chain preset when address is omitted',
+  missing.status === 200 &&
+    missing.body.scan.address === '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  JSON.stringify(missing.body?.error ?? missing.body?.scan?.address),
+);
+
+const bad = await call('/api/scan?chain=ethereum&address=0x1234');
+check('short address rejected', bad.status === 400 && /valid/.test(bad.body?.error || ''), JSON.stringify(bad.body));
+
+const noChain = await call('/api/scan?chain=klingon&address=' + ADDRESS);
+check('unknown chain rejected', noChain.status === 400);
+
+const badWatch = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&watch=nope`);
+check('bad watch address rejected', badWatch.status === 400);
+
+const notFound = await call('/api/nothing-here');
+check('unknown api path 404', notFound.status === 404);
+
+/* ---------------------------------------------------------------- demo mode */
+
+const liveNoCache = await call(`/api/scan?chain=ethereum&address=${ADDRESS}`, {}, {
+  httpFetch: createMockFetch('standard'),
+});
+check('no DEMO env means live mode', liveNoCache.body?.demo === false, JSON.stringify(liveNoCache.body?.error));
+check('live mode is not labelled as a scan fixture', liveNoCache.body?.scan?.demo === false);
+
+const demoOn = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1`);
+check('?demo=1 enables fixtures', demoOn.status === 200 && demoOn.body.demo === true);
+check('demo scan decodes token', demoOn.body.scan.token.name === 'Demo USD Coin');
+check('demo scan is labelled', demoOn.body.scan.demo === true);
+
+const demoEnv = await call(`/api/scan?chain=ethereum&address=${ADDRESS}`, { DEMO: '1' });
+check('DEMO env enables fixtures', demoEnv.body?.demo === true);
+
+const scenario = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1&scenario=eoa`);
+check('scenario reaches the fixtures', scenario.body.scan.admin.kind === 'eoa');
+
+const bogusScenario = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1&scenario=bogus`);
+check('unknown scenario falls back to standard', bogusScenario.body.scenario === 'standard');
+
+/* ---------------------------------------------------------------- clamping */
+
+const clamped = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1&lookback=5`);
+check('lookback is clamped to the minimum', clamped.body.scan.events.range.blocks === 1000,
+  String(clamped.body.scan.events.range.blocks));
+
+/* ---------------------------------------------------------------- live + cache */
+
+const cache = fakeCache();
+let fetches = 0;
+const countingFetch = (...args) => {
+  fetches++;
+  return createMockFetch('standard')(...args);
+};
+
+const live = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&lookback=5000`, {}, {
+  httpFetch: countingFetch,
+  cache,
+});
+check('live scan succeeds via injected fetch', live.status === 200 && live.body.demo === false,
+  JSON.stringify(live.body?.detail));
+check('live scan reports the injected rpc endpoint', live.body.scan.rpcEndpoint.includes('cloudflare-eth.com'));
+check('cache received one entry', cache.store.size === 1, `size=${cache.store.size}`);
+
+const fetchesAfterFirst = fetches;
+const cached = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&lookback=5000`, {}, {
+  httpFetch: countingFetch,
+  cache,
+});
+check('cache hit returns a usable body', cached.status === 200 && cached.body.scan.token.symbol === 'dUSDC');
+check('cache hit skips the network', fetches === fetchesAfterFirst, `fetches ${fetchesAfterFirst} -> ${fetches}`);
+
+const noCacheForDemo = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1`, {}, { cache });
+check('demo scans are never cached', cache.store.size === 1, `size=${cache.store.size}`);
+
+/* ---------------------------------------------------------------- failure */
+
+const brokenFetch = async () => {
+  throw new Error('ECONNREFUSED');
+};
+const failed = await call(`/api/scan?chain=ethereum&address=${ADDRESS}`, {}, {
+  httpFetch: brokenFetch,
+  cache: fakeCache(),
+});
+check('rpc failure is a 502', failed.status === 502, String(failed.status));
+check('rpc failure keeps the error shape', failed.body?.ok === false && failed.body.error === 'Scan failed');
+check('rpc failure carries a hint', typeof failed.body?.hint === 'string' && failed.body.hint.length > 10);
+
+console.log(fails ? `\n${fails} failure(s)` : '\nAPI checks ok');
+process.exit(fails ? 1 : 0);

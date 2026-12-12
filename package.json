@@ -1,0 +1,23 @@
+{
+  "name": "fiat-token-proxy-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only dashboard for Centre/Crypto.com FiatTokenProxy contracts (admin, implementation, storage slots, roles, upgrade history).",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "dev:demo": "DEMO=1 node scripts/dev-server.mjs",
+    "test": "node test/run.mjs",
+    "deploy": "wrangler deploy",
+    "preview": "wrangler dev",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "jsdom": "^31.2.0",
+    "wrangler": "^4.0.0"
+  }
+}

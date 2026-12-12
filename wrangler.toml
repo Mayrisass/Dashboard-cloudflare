@@ -1,0 +1,30 @@
+# Cloudflare Worker + static assets.
+#
+#   npx wrangler deploy          # ship it
+#   npx wrangler dev             # local workerd with live RPC
+#   DEMO=1 npx wrangler dev      # local workerd with fixtures, no network
+#
+# Routing note: with both `main` and `[assets]` set, requests that match a static
+# file are served from ./public and everything else (i.e. /api/*) reaches the
+# Worker. No `run_worker_first` needed, and no SPA fallback — a fallback would
+# swallow /api/* before the Worker ever sees it.
+
+name = "fiat-token-proxy-monitor"
+main = "src/worker.js"
+compatibility_date = "2025-01-15"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
+
+[vars]
+# Flip to "1" to serve synthetic fixtures instead of hitting an RPC.
+# DEMO = "1"
+# DEMO_MODE = "1"
+
+# Per-chain RPC overrides (set with `wrangler secret put` or here).
+# RPC_ETHEREUM = "https://eth-mainnet.public.blastapi.io"
+# RPC_POLYGON  = "https://polygon-bor-rpc.publicnode.com"
