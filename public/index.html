@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FiatToken Proxy Monitor</title>
+<meta name="description" content="Read-only inspector for Centre/Crypto.com FiatTokenProxy contracts: admin, implementation, storage slots, roles and upgrade history." />
+<meta name="color-scheme" content="dark" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111725'/%3E%3Cpath d='M10 21V11l6 6 6-6v10' stroke='%236ea8ff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="shell">
+
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M4 17V7l8 8 8-8v10" stroke="#6ea8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>FiatToken Proxy Monitor</h1>
+        <p class="subtitle">
+          Read-only inspector for the Centre / Crypto.com <code>FiatTokenProxy</code>.
+          Resolves upgrade authority straight from storage — including the legacy zOS
+          slots most tools skip — and reports what the chain actually says.
+        </p>
+      </div>
+    </div>
+    <div class="masthead-actions">
+      <span id="mode-badge" class="badge">idle</span>
+      <button id="refresh" class="primary" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <form id="controls" class="controls" autocomplete="off">
+    <div class="field">
+      <label for="chain">Chain</label>
+      <select id="chain" name="chain"></select>
+    </div>
+    <div class="field">
+      <label for="address">Proxy address</label>
+      <input id="address" name="address" type="text" spellcheck="false" placeholder="0x…" />
+    </div>
+    <div class="field" style="min-width: 190px">
+      <label for="watch">Watch address <span class="dim">(optional)</span></label>
+      <input id="watch" name="watch" type="text" spellcheck="false" placeholder="holder / minter" />
+    </div>
+  </form>
+
+  <div id="presets" class="chips" role="group" aria-label="Known proxies"></div>
+
+  <div class="toggles">
+    <label class="toggle"><input id="auto" type="checkbox" /> Auto-refresh every 30s</label>
+    <label class="toggle hidden" id="scenario-wrap">
+      <span>Demo scenario</span>
+      <select id="scenario" style="width: auto; padding: 4px 8px; font-size: 12px;">
+        <option value="standard">standard — multisig admin</option>
+        <option value="eoa">eoa — single-key admin</option>
+        <option value="mixed">mixed — both slot families</option>
+      </select>
+    </label>
+    <span id="last-scan" class="dim mono" style="font-size: 11.5px;"></span>
+  </div>
+
+  <div id="demo-banner" class="banner banner-demo hidden">
+    <span>⚠</span>
+    <div>
+      <strong>Demo fixtures — nothing here is on-chain.</strong>
+      The sandbox that serves this page cannot reach an RPC endpoint, so the scan runs against
+      synthetic fixtures through the exact same decoding path. Deploy the Worker (or run
+      <code class="mono">npm run dev</code> with internet) to read real contracts.
+    </div>
+  </div>
+
+  <div id="error-banner" class="banner banner-error hidden">
+    <span>✕</span>
+    <div><strong id="error-title">Scan failed</strong><div id="error-detail" class="mono" style="margin-top:4px;"></div></div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div id="meta" class="meta-strip"></div>
+    <div class="grid" id="grid"></div>
+    <details class="raw">
+      <summary>Raw scan payload (what the API returned)</summary>
+      <pre id="raw-json"></pre>
+    </details>
+  </div>
+
+  <div id="placeholder">
+    <div class="card">
+      <div class="skeleton">
+        <div class="sk-line" style="width: 34%"></div>
+        <div class="sk-line" style="width: 72%"></div>
+        <div class="sk-line" style="width: 58%"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>
+      Everything is read-only: <code>eth_getStorageAt</code>, <code>eth_call</code>,
+      <code>eth_getCode</code> and <code>eth_getLogs</code>. No wallet, no signing, no writes.
+    </div>
+    <div>
+      A clean scan means "the chain agrees with itself" — not "this token is safe".
+      Verify the admin against the issuer's published address out-of-band.
+    </div>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

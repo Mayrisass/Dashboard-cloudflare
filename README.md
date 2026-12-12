@@ -1,1 +1,172 @@
-# Dashboard-cloudflare
+# FiatToken Proxy Monitor
+
+A read-only Cloudflare Worker dashboard for **Centre / Crypto.com `FiatTokenProxy`**
+contracts — the upgradeable proxy that fronts USDC-style tokens.
+
+It exists because of two facts about that proxy:
+
+1. **It keeps its pointers in legacy zOS slots**, not the EIP-1967 slots that
+   OpenZeppelin's plugin, most explorers' "read as proxy" tab, and most security bots
+   look at. On a genuine `FiatTokenProxy` those standard slots are **empty**, so
+   generic tooling reports "not a proxy" and then shows you the wrong thing.
+2. **Its admin can replace the implementation with no timelock and no on-chain
+   limit** — meaning upgrade authority is the whole trust model, and it is worth
+   seeing it clearly.
+
+So the dashboard reads *everything* and then reports where the chain agrees with
+itself, and where it doesn't.
+
+```
+Proxy identity · Upgrade authority · Implementation · Token state
+Token roles · Storage slots (both families) · Upgrade history · Security signals
+```
+
+---
+
+## Quick start
+
+```bash
+# 1. Look at it now, no network needed (synthetic fixtures, clearly labelled)
+npm install
+npm run dev:demo        # http://localhost:8787
+
+# 2. Run it against real chains
+npm run dev             # needs outbound access to a public RPC
+
+# 3. Deploy
+npx wrangler deploy     # Worker + ./public as static assets
+```
+
+`DEMO=1` (or `?demo=1` on the API, or `DEMO="1"` in `wrangler.toml`) swaps the RPC for
+fixtures that answer through the *same* decoding path. Demo mode has three scenarios —
+`standard` (multisig admin), `eoa` (single-key admin), `mixed` (both slot families
+populated) — so you can watch the findings engine change its verdict.
+
+RPC endpoints are overridable per chain: `RPC_ETHEREUM`, `RPC_POLYGON`, `RPC_ARBITRUM`,
+`RPC_OPTIMISM`, `RPC_BASE`, `RPC_AVALANCHE` (or `RPC_URL` for all).
+
+---
+
+## API
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/health` | liveness, demo state, chain keys |
+| `GET /api/chains` | chains, chain ids, explorers, preset addresses |
+| `GET /api/scan` | full inspection — see below |
+
+```bash
+curl "https://<worker>/api/scan?chain=ethereum&address=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+```
+
+Query params: `chain` (default `ethereum`), `address` (**required**), `watch`
+(optional holder/minter lookup), `lookback` (blocks, 1 000–2 000 000), `scenario`
+(demo only). Live responses are cached at the edge for 30 s.
+
+A scan reports:
+
+* `contract` — proxy code size + `keccak256` of the runtime bytecode;
+* `proxy.standard` — `zos-legacy` | `eip1967` | `mixed` | `none`, with raw words for
+  both slot families plus the beacon slot;
+* `proxy.getters` vs the slots, and whether they agree;
+* `implementation` and `admin` — address, code size, code hash, and for the admin,
+  `kind: "contract" | "eoa" | "none"`;
+* `token` — `name`/`symbol`/`decimals`/`totalSupply`/`paused`/`currency`/`version`,
+  read **through** the proxy via delegatecall;
+* `roles` — `owner`, `masterMinter`, `pauser`, `blacklister`;
+* `events` — `Upgraded(address)` and `AdminChanged(address,address)` in the window;
+* `findings` — severity-ranked observations with an explanation and a next step.
+
+---
+
+## What the findings mean
+
+The engine flags, among others:
+
+| Signal | Severity | Meaning |
+| --- | --- | --- |
+| `implementation()` ≠ storage slot | critical | something is lying; only one pointer receives the delegatecall |
+| both legacy **and** EIP-1967 slots populated | critical | two owners, a migrated proxy, or an impostor built to satisfy every tool |
+| admin is an EOA | high | one private key can rewrite every balance |
+| no admin / no implementation / implementation has no code | critical | uninitialised or bricked proxy |
+| legacy zOS slots in use | info | expected for this contract; explains why standard tooling misreads it |
+| `upgradeToAndCall` present | info | the admin can upgrade and initialise atomically — check for unprotected initialisers afterwards |
+| token paused | high | transfers are being blocked |
+
+A clean scan means *"the chain agrees with itself"*. It does **not** mean *"safe"* —
+see the review.
+
+---
+
+## Pinning
+
+The Implementation card can pin the current bytecode hash in `localStorage`. The next
+scan that returns a different hash renders a red **hash CHANGED since pin** badge. It is
+a five-second intrusion-detection system for the only event that really matters on this
+contract.
+
+---
+
+## Project layout
+
+```
+src/worker.js              Cloudflare Worker entry (API + static assets)
+src/lib/api.js             HTTP routes shared by Worker and dev server
+src/lib/chains.js          chain presets and RPC defaults
+src/lib/fiat-token.js      the scan: slots, getters, token state, logs, findings
+src/lib/rpc.js             JSON-RPC batching, timeouts, endpoint fallbacks
+src/lib/keccak.js          dependency-free keccak256 → selectors, topics, slots
+src/lib/abi.js             minimal ABI encode/decode
+src/lib/mock-rpc.js        demo fixtures (a stub RPC, not a chain simulator)
+public/                    dashboard: index.html, app.js, styles.css (no build step)
+scripts/dev-server.mjs     local server using the same handler as the Worker
+test/                      keccak vectors, scan pipeline, jsdom UI render
+contracts/                 the flattened proxy source under inspection
+docs/                      how-it-works.md · security-review.md · operations.md
+```
+
+There is **no build step and no runtime dependency**: the browser runs a plain ES
+module, the Worker imports plain ES modules, and `wrangler`/`jsdom` are dev-only.
+
+## Tests
+
+```bash
+npm test
+```
+
+* `test/keccak.check.mjs` — keccak vectors, including the two slot constants the
+  contract itself `assert`s, and EIP-1967 slot derivation.
+* `test/scan.check.mjs` — full scan against the stub RPC in all three scenarios,
+  plus an empty-address case.
+* `test/ui.check.mjs` — renders `public/app.js` against the real API handler in jsdom
+  and asserts the cards, tables, timeline, pin flow and error path.
+
+---
+
+## Read the docs
+
+* [`docs/how-it-works.md`](docs/how-it-works.md) — constructor chain, both slot
+  families, `ifAdmin`, the fallback/delegatecall path, `upgradeToAndCall`'s self-call,
+  and how each dashboard field maps to a specific `eth_*` call.
+* [`docs/security-review.md`](docs/security-review.md) — nine findings with severity,
+  exploit paths and mitigations; trust model; what the review does not cover;
+  a verification checklist.
+* [`docs/operations.md`](docs/operations.md) — due diligence flow, incident triage,
+  change detection, alert rules, a Cron Trigger recipe, an upgrade runbook, and the
+  honest limitations.
+
+---
+
+## Scope and disclaimers
+
+Read-only by construction: `eth_getStorageAt`, `eth_call`, `eth_getCode`,
+`eth_getLogs`. No wallet, no signing, no keys.
+
+The dashboard is only as truthful as its RPC endpoint — a hostile provider can show you
+a clean scan of a hostile contract. For anything load-bearing, point it at a node you
+control and cross-check a second source. Preset addresses are conveniences, not
+assertions: whatever the chain returns is what gets rendered.
+
+Not affiliated with Circle, Centre, Coinbase or Crypto.com. The proxy source in
+`contracts/` is their code, included for reference under its own MIT-style notices;
+everything else here is MIT.

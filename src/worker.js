@@ -1,0 +1,61 @@
+/**
+ * Cloudflare Worker entry point.
+ *
+ * Static dashboard lives in ./public and is served through the ASSETS binding;
+ * everything under /api is handled here. No secrets are needed — the Worker only
+ * talks to public RPC endpoints, and the browser never sees an RPC URL it could
+ * be tricked into calling.
+ */
+
+import { handleApi } from './lib/api.js';
+
+export default {
+  /**
+   * @param {Request} request
+   * @param {{ ASSETS: { fetch: (req: Request) => Promise<Response> }, DEMO?: string, RPC_ETHEREUM?: string }} env
+   * @param {{ waitUntil: (p: Promise<any>) => void }} ctx
+   */
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, OPTIONS',
+          'access-control-max-age': '86400',
+        },
+      });
+    }
+
+    if (url.pathname.startsWith('/api/')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response(JSON.stringify({ ok: false, error: 'Method not allowed' }), {
+          status: 405,
+          headers: { 'content-type': 'application/json', allow: 'GET, HEAD' },
+        });
+      }
+
+      const response = await handleApi(url, env, {
+        cache: typeof caches !== 'undefined' && caches.default ? caches.default : null,
+        waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : null,
+      });
+
+      const withCors = new Response(response.body, response);
+      withCors.headers.set('access-control-allow-origin', '*');
+      withCors.headers.set('x-frame-options', 'DENY');
+      return withCors;
+    }
+
+    // Static assets. `run_worker_first` is enabled so /api/* is never shadowed by
+    // a file, which means we must forward everything else to the asset binding.
+    if (env && env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+    return new Response('Dashboard assets are not bound. Did you run `wrangler deploy`?', {
+      status: 500,
+      headers: { 'content-type': 'text/plain' },
+    });
+  },
+};

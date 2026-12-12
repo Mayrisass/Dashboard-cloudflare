@@ -1,0 +1,158 @@
+/**
+ * HTTP API shared by the Cloudflare Worker (src/worker.js) and the local dev
+ * server (scripts/dev-server.mjs) so local and deployed behaviour cannot drift.
+ */
+
+import { CHAINS, chainByKey, publicChain } from './chains.js';
+import { scanProxy } from './fiat-token.js';
+import { createMockFetch, DEMO_SCENARIOS } from './mock-rpc.js';
+
+const MAX_LOOKBACK = 2_000_000;
+const MIN_LOOKBACK = 1_000;
+const CACHE_TTL_SECONDS = 30;
+
+const BASE_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+};
+
+function json(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body, null, 2), {
+    status,
+    headers: { ...BASE_HEADERS, ...extraHeaders },
+  });
+}
+
+function truthy(value) {
+  if (value === undefined || value === null) return false;
+  const text = String(value).toLowerCase();
+  return text === '1' || text === 'true' || text === 'yes' || text === 'on';
+}
+
+function validAddress(value) {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
+}
+
+function clampInt(value, fallback, min, max) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+/** Env var name for a per-chain RPC override, e.g. RPC_ETHEREUM. */
+function rpcOverride(env, chain) {
+  return env[`RPC_${chain.key.toUpperCase()}`] || env.RPC_URL || null;
+}
+
+export function demoEnabled(url, env) {
+  return truthy(env.DEMO) || truthy(env.DEMO_MODE) || truthy(url.searchParams.get('demo'));
+}
+
+/**
+ * @param {URL} url
+ * @param {object} env           worker env / process.env shaped object
+ * @param {object} options       { cache, cacheKeySuffix, httpFetch }
+ * @returns {Promise<Response>}
+ */
+export async function handleApi(url, env = {}, options = {}) {
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (path === '/api/health') {
+    return json({
+      ok: true,
+      service: 'fiat-token-proxy-monitor',
+      demoMode: truthy(env.DEMO) || truthy(env.DEMO_MODE),
+      demoAvailable: true,
+      demoScenarios: DEMO_SCENARIOS,
+      chains: CHAINS.map((chain) => chain.key),
+      now: new Date().toISOString(),
+    });
+  }
+
+  if (path === '/api/chains') {
+    return json({
+      ok: true,
+      demoAvailable: true,
+      demoScenarios: DEMO_SCENARIOS,
+      chains: CHAINS.map(publicChain),
+    });
+  }
+
+  if (path === '/api/scan') {
+    const chainKey = url.searchParams.get('chain') || 'ethereum';
+    const chain = chainByKey(chainKey);
+    if (!chain) {
+      return json({ ok: false, error: `Unknown chain "${chainKey}"` }, 400);
+    }
+
+    const address = url.searchParams.get('address') || chain.presets[0]?.address;
+    if (!validAddress(address)) {
+      return json({ ok: false, error: 'A valid 0x-prefixed address is required' }, 400);
+    }
+
+    const watchAddress = url.searchParams.get('watch');
+    if (watchAddress && !validAddress(watchAddress)) {
+      return json({ ok: false, error: 'watch must be a valid address' }, 400);
+    }
+
+    const demo = demoEnabled(url, env);
+    const scenarioParam = url.searchParams.get('scenario');
+    const scenario = DEMO_SCENARIOS.includes(scenarioParam) ? scenarioParam : 'standard';
+    const lookbackBlocks = clampInt(url.searchParams.get('lookback'), 200_000, MIN_LOOKBACK, MAX_LOOKBACK);
+
+    const cache = options.cache || null;
+    const cacheKey = cache
+      ? new Request(`https://cache.internal/scan?chain=${chain.key}&address=${address.toLowerCase()}&watch=${(watchAddress || '').toLowerCase()}&lookback=${lookbackBlocks}${demo ? `&demo=1&scenario=${scenario}` : ''}`)
+      : null;
+
+    if (cache && !demo) {
+      const hit = await cache.match(cacheKey);
+      if (hit) return hit;
+    }
+
+    try {
+      const scan = await scanProxy(chain, address, {
+        demo,
+        watchAddress: watchAddress || undefined,
+        lookbackBlocks,
+        rpcUrl: demo ? undefined : rpcOverride(env, chain) || chain.rpc,
+        fetchImpl: demo ? createMockFetch(scenario) : options.httpFetch || fetch,
+      });
+
+      const response = json({
+        ok: true,
+        scan,
+        demo,
+        scenario: demo ? scenario : undefined,
+        available_chain: publicChain(chain),
+      });
+
+      if (cache && !demo) {
+        // Cache a clone; the body of the original is returned to this caller.
+        const cached = new Response(response.clone().body, response);
+        cached.headers.set('cache-control', `public, max-age=${CACHE_TTL_SECONDS}`);
+        const put = cache.put(cacheKey, cached);
+        if (options.waitUntil) options.waitUntil(put.catch(() => {}));
+        else await put.catch(() => {});
+      }
+
+      return response;
+    } catch (error) {
+      return json(
+        {
+          ok: false,
+          error: 'Scan failed',
+          detail: error.message,
+          hint: demo
+            ? 'Demo fixtures only answer the methods the scanner uses.'
+            : `Check that ${rpcOverride(env, chain) || chain.rpc} answers eth_* calls, or set DEMO=1.`,
+        },
+        502,
+      );
+    }
+  }
+
+  return json({ ok: false, error: 'Not found' }, 404);
+}
