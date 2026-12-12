@@ -152,8 +152,9 @@ module, the Worker imports plain ES modules, and `wrangler`/`jsdom` are dev-only
 npm test
 ```
 
-* `test/keccak.check.mjs` — keccak vectors, including the two slot constants the
-  contract itself `assert`s, and EIP-1967 slot derivation.
+* `test/keccak.check.mjs` — known vectors (including the two slot constants the
+  contract itself `assert`s), rate-boundary lengths, and 400 fuzz inputs cross-checked
+  against the retained BigInt reference implementation.
 * `test/scan.check.mjs` — full scan against the stub RPC in all three scenarios,
   plus an empty-address case.
 * `test/api.check.mjs` — routing, validation, the demo toggle, the live
@@ -165,6 +166,34 @@ CI runs the lot on every push, then does a `wrangler deploy --dry-run` so a brok
 import or config cannot reach `main` and fail at deploy time.
 
 ---
+
+## Performance and the Cloudflare plan
+
+A scan hashes three runtime bytecodes (proxy, implementation, admin), so keccak is the
+CPU hot path. The first implementation used BigInt lanes and cost ~14.8 ms per scan —
+over Cloudflare's entire **10 ms free-plan CPU budget**, i.e. `Error 1102` on deploy.
+
+It now uses 32-bit lane halves with a precomputed rho/pi walk:
+
+| Code | Bytes | Before | After |
+| --- | --- | --- | --- |
+| proxy | 2,518 | 1.86 ms | 0.15 ms |
+| admin contract | 1,842 | 1.36 ms | 0.10 ms |
+| implementation | 14,722 | 11.59 ms | 0.78 ms |
+| **per scan (3 hashes)** | | **14.81 ms** | **1.03 ms** |
+
+Roughly 30× on raw hashing, 14× end-to-end. That leaves ~9 ms of the free-plan budget
+for JSON, ABI decoding and everything else, so **Workers Free is enough** — no Paid plan
+needed to run this. Re-measure on your hardware with:
+
+```bash
+npm run bench:keccak
+```
+
+The rewrite is not trusted on vibes: `keccak.check.mjs` cross-checks 400 pseudo-random
+inputs and every rate boundary (135/136/137, 271/272/273 B) against the original BigInt
+implementation, retained at `test/reference/keccak-bigint.mjs`, plus the known vectors
+including the contract's own asserted slots.
 
 ## Read the docs
 
