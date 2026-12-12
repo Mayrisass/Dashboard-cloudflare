@@ -1,0 +1,17 @@
+# Copy to .dev.vars (git-ignored) for `npx wrangler dev`.
+# Values here override wrangler.toml [vars] for local runs only.
+
+# Serve synthetic fixtures instead of calling an RPC. Useful when offline.
+# DEMO = "1"
+
+# Point at your own node for anything you intend to act on — a public endpoint
+# decides what this dashboard shows you.
+# RPC_ETHEREUM = "https://eth-mainnet.example"
+# RPC_POLYGON = "https://polygon.example"
+# RPC_ARBITRUM = "https://arbitrum.example"
+# RPC_OPTIMISM = "https://optimism.example"
+# RPC_BASE = "https://base.example"
+# RPC_AVALANCHE = "https://avalanche.example"
+
+# Or one endpoint for every chain:
+# RPC_URL = "https://my-node.example"

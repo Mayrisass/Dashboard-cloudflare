@@ -138,8 +138,13 @@ npm test
   contract itself `assert`s, and EIP-1967 slot derivation.
 * `test/scan.check.mjs` — full scan against the stub RPC in all three scenarios,
   plus an empty-address case.
+* `test/api.check.mjs` — routing, validation, the demo toggle, the live
+  edge-cache path (store then hit, with no second RPC call) and the 502 error shape.
 * `test/ui.check.mjs` — renders `public/app.js` against the real API handler in jsdom
   and asserts the cards, tables, timeline, pin flow and error path.
+
+CI runs the lot on every push, then does a `wrangler deploy --dry-run` so a broken
+import or config cannot reach `main` and fail at deploy time.
 
 ---
 

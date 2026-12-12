@@ -1,0 +1,33 @@
+name: tests
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: unit + ui + worker bundle
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # keccak vectors → scan pipeline → API/cache → jsdom render of the real UI
+      - run: npm test
+
+      # Proves the Worker actually bundles with its assets binding, so a broken
+      # import or wrangler.toml cannot reach main and fail at deploy time.
+      - name: Validate Worker bundle
+        run: npx wrangler deploy --dry-run --outdir /tmp/worker-build
