@@ -59,7 +59,15 @@ check(
   !/frame-ancestors/.test(CSP) && !declared.has('x-frame-options'),
   'frame-ancestors/XFO would break iframe previews; documented as a production toggle',
 );
-check('connect-src is same-origin only', /connect-src 'self'/.test(CSP));
+{
+  // Browser-direct mode needs to reach public RPC hosts, so connect-src carries
+  // an explicit allowlist. It must stay an allowlist: no blanket https:.
+  const connect = (CSP.match(/connect-src ([^;]+)/) || [, ''])[1];
+  const hosts = connect.split(/\s+/).filter((entry) => entry.startsWith('http'));
+  check('connect-src allows self', connect.includes("'self'"));
+  check('connect-src is not a blanket https:', !/connect-src[^;]*\shttps:(\s|;|$)/.test(CSP));
+  check('connect-src hosts are the known RPC endpoints', hosts.length >= 6 && hosts.every((host) => /cloudflare-eth|publicnode|llamarpc|arbitrum\.io|optimism\.io|base\.org|avax\.network/.test(host)), hosts.join(' '));
+}
 
 /* ------------------------------------------------- policy/source compatibility */
 

@@ -12,6 +12,9 @@
  * want this as a widget. They are documented as a one-line addition in
  * docs/operations.md instead of silently breaking an embed.
  *
+ * `connect-src` lists the public RPC hosts because browser-direct mode fetches
+ * them from the tab (see public/direct.js). Everything else stays closed.
+ *
  * `style-src` keeps 'unsafe-inline' because the templates use style attributes;
  * no untrusted data is ever interpolated into a style, and `script-src` stays
  * strict (no 'unsafe-inline', no 'unsafe-eval').
@@ -23,7 +26,10 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self'",
+  // Browser-direct mode calls public RPC endpoints from the tab, so they must
+  // be allowed explicitly. Keep this list tight: a custom RPC host used in
+  // direct mode has to be added here too.
+  "connect-src 'self' https://cloudflare-eth.com https://*.publicnode.com https://*.llamarpc.com https://arb1.arbitrum.io https://mainnet.optimism.io https://mainnet.base.org https://api.avax.network",
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

@@ -12,6 +12,8 @@ const state = {
   scan: null,
   timer: null,
   loading: false,
+  // Browser-direct mode: run the scan in this tab instead of asking the Worker.
+  direct: localStorage.getItem('ftpm:direct') === '1',
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -148,6 +150,14 @@ async function inspect() {
   button.disabled = true;
   button.textContent = 'Scanning…';
 
+  if (state.direct) {
+    await inspectDirect(address);
+    state.loading = false;
+    button.disabled = false;
+    button.textContent = 'Refresh';
+    return;
+  }
+
   try {
     const params = new URLSearchParams({ chain: chain.key, address });
     const watch = $('#watch').value.trim();
@@ -170,6 +180,54 @@ async function inspect() {
   }
 }
 
+/**
+ * Scan in the browser: same library, different network path.
+ * The Worker's egress may be blocked while the user's browser is not.
+ */
+async function inspectDirect(address) {
+  hideError();
+  const chain = state.chain;
+
+  if (typeof window.directScan !== 'function') {
+    showError(
+      'Browser-direct mode is not available',
+      '/direct.js did not load. Reload the page; if it still fails, untick "Read chain in my browser".',
+    );
+    return;
+  }
+
+  try {
+    const endpointsResponse = await fetch(`/api/endpoints?chain=${encodeURIComponent(chain.key)}`);
+    const endpointsBody = await endpointsResponse.json();
+    if (!endpointsBody.ok) throw new Error(endpointsBody.error || 'could not read RPC endpoints');
+
+    const result = await window.directScan({
+      chain: chain.key,
+      address,
+      endpoints: endpointsBody.endpoints,
+      watch: $('#watch').value.trim() || undefined,
+      lookback: 50000,
+    });
+
+    render({
+      ok: true,
+      scan: result.scan,
+      demo: false,
+      direct: true,
+      endpoint: result.endpoint,
+      attempts: result.attempts,
+    });
+  } catch (error) {
+    const attempts = (error.attempts || [])
+      .map((attempt) => `${attempt.endpoint}: ${attempt.error || 'failed'}`)
+      .join(' · ');
+    showError(
+      'Could not read the chain from this browser',
+      [error.message, attempts].filter(Boolean).join(' — '),
+    );
+  }
+}
+
 /* ------------------------------------------------------------------ render */
 
 function render(payload) {
@@ -180,7 +238,18 @@ function render(payload) {
   $('#results').classList.remove('hidden');
   $('#demo-banner').classList.toggle('hidden', !payload.demo);
   $('#scenario-wrap').classList.toggle('hidden', !payload.demo);
-  $('#mode-badge').textContent = payload.demo ? `demo · ${payload.scenario}` : 'live';
+
+  const directBanner = $('#direct-banner');
+  directBanner.classList.toggle('hidden', !payload.direct);
+  if (payload.direct) {
+    $('#direct-endpoint').textContent = payload.endpoint || '—';
+  }
+
+  $('#mode-badge').textContent = payload.demo
+    ? `demo · ${payload.scenario}`
+    : payload.direct
+      ? 'browser-direct'
+      : 'live';
   $('#mode-badge').className = `badge ${payload.demo ? 'warn' : 'ok'}`;
 
   $('#last-scan').textContent = `scanned ${new Date(scan.fetchedAt).toLocaleTimeString()} · ${scan.latencyMs}ms`;
@@ -582,7 +651,16 @@ $('#presets').addEventListener('click', (event) => {
 
 $('#scenario').addEventListener('change', () => inspect());
 
+$('#direct').addEventListener('change', (event) => {
+  state.direct = event.target.checked;
+  localStorage.setItem('ftpm:direct', state.direct ? '1' : '0');
+  toast(state.direct ? 'Reading the chain in your browser' : 'Reading via the server');
+  inspect();
+});
+
 $('#address').addEventListener('input', renderPresets);
+
+$('#direct').checked = state.direct;
 
 $('#auto').addEventListener('change', (event) => {
   clearInterval(state.timer);

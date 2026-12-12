@@ -81,12 +81,68 @@ await new Promise((resolve) => setTimeout(resolve, 60));
 check('invalid address shows error', !document.querySelector('#error-banner').classList.contains('hidden'));
 check('invalid address marks input', document.querySelector('#address').classList.contains('invalid'));
 
+/* ------------------------------------------------------------ browser-direct */
+
+// jsdom does not execute module scripts, so stand in for public/direct.js. The
+// point is to exercise app.js's dispatch: toggle -> /api/endpoints -> directScan
+// -> render, without a server-side RPC.
+window.directScan = async ({ chain, address: target, endpoints }) => {
+  const scan = await scanProxy(chainByKey(chain), target, {
+    fetchImpl: createMockFetch('standard'),
+    demo: true,
+  });
+  return { scan, endpoint: endpoints[0], attempts: [{ endpoint: endpoints[0], ok: true, ms: 12 }] };
+};
+
+document.querySelector('#address').value = address;
+document.querySelector('#address').classList.remove('invalid');
+
+const directToggle = document.querySelector('#direct');
+directToggle.checked = true;
+directToggle.dispatchEvent(new window.Event('change'));
+
+for (let i = 0; i < 80; i++) {
+  if (!document.querySelector('#direct-banner').classList.contains('hidden')) break;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+check('direct mode shows its banner', !document.querySelector('#direct-banner').classList.contains('hidden'));
+check('direct mode names the endpoint used', document.querySelector('#direct-endpoint').textContent.startsWith('https://'));
+check('mode badge says browser-direct', document.querySelector('#mode-badge').textContent === 'browser-direct');
+check('direct mode renders a scan', document.body.textContent.includes('Demo USD Coin'));
+check('direct mode hides the demo banner', document.querySelector('#demo-banner').classList.contains('hidden'));
+check('direct preference is remembered', localStorage.getItem('ftpm:direct') === '1');
+
+// All endpoints failing must surface per-endpoint reasons, not a dead screen.
+window.directScan = async () => {
+  const error = new Error('No RPC endpoint answered from your browser (2 tried).');
+  error.attempts = [
+    { endpoint: 'https://a.example', ok: false, error: 'CORS' },
+    { endpoint: 'https://b.example', ok: false, error: 'timeout' },
+  ];
+  throw error;
+};
+document.querySelector('#refresh').click();
+for (let i = 0; i < 60; i++) {
+  if (!document.querySelector('#error-banner').classList.contains('hidden')) break;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+check('direct failure is reported', !document.querySelector('#error-banner').classList.contains('hidden'));
+check('direct failure lists each endpoint', document.querySelector('#error-detail').textContent.includes('https://a.example'));
+
+// Back to server mode for the remaining checks.
+window.directScan = undefined;
+directToggle.checked = false;
+directToggle.dispatchEvent(new window.Event('change'));
+await new Promise((resolve) => setTimeout(resolve, 40));
+
 /* ------------------------------------------------------------------ xss path */
 
 // A hostile contract controls name/symbol/version, and a hostile RPC controls
 // everything else. Push a malicious name through the real decode path and make
 // sure the dashboard renders it as text rather than markup.
 const HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+const scriptBaseline = document.querySelectorAll('script').length;
 
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), 'http://localhost:8787');
@@ -110,7 +166,11 @@ for (let i = 0; i < 60; i++) {
 }
 
 check('hostile token name produced no <img> element', document.querySelectorAll('img').length === 0);
-check('hostile token name produced no <script> element', document.querySelectorAll('script').length === 1);
+check(
+  'hostile token name injected no <script> element',
+  document.querySelectorAll('script').length === scriptBaseline,
+  `${scriptBaseline} before, ${document.querySelectorAll('script').length} after`,
+);
 check('hostile markup is rendered as text', document.body.textContent.includes('onerror="alert(1)"'));
 check(
   'the raw payload panel is text, not markup',

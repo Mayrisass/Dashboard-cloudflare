@@ -198,6 +198,11 @@ button.ghost { background: transparent; }
   border-color: rgba(255, 207, 92, 0.35);
   color: #ffe6a8;
 }
+.banner-info {
+  background: rgba(110, 168, 255, 0.07);
+  border-color: rgba(110, 168, 255, 0.35);
+  color: #cfe1ff;
+}
 .banner-error {
   background: rgba(255, 95, 109, 0.08);
   border-color: rgba(255, 95, 109, 0.4);

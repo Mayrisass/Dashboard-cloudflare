@@ -53,6 +53,9 @@
 
   <div class="toggles">
     <label class="toggle"><input id="auto" type="checkbox" /> Auto-refresh every 30s</label>
+    <label class="toggle" title="Runs the same scan code in this tab and calls a public RPC directly. Use this when the server cannot reach an RPC.">
+      <input id="direct" type="checkbox" /> Read chain in my browser
+    </label>
     <label class="toggle hidden" id="scenario-wrap">
       <span>Demo scenario</span>
       <select id="scenario" style="width: auto; padding: 4px 8px; font-size: 12px;">
@@ -71,6 +74,15 @@
       The sandbox that serves this page cannot reach an RPC endpoint, so the scan runs against
       synthetic fixtures through the exact same decoding path. Deploy the Worker (or run
       <code class="mono">npm run dev</code> with internet) to read real contracts.
+    </div>
+  </div>
+
+  <div id="direct-banner" class="banner banner-info hidden">
+    <span>◉</span>
+    <div>
+      <strong>Reading the chain directly from this browser.</strong>
+      The page ran the scan itself against <span id="direct-endpoint" class="mono">—</span>,
+      so no server-side RPC is involved. Your network reaches the endpoint; the Worker's may not.
     </div>
   </div>
 
@@ -111,6 +123,7 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/direct.js"></script>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
