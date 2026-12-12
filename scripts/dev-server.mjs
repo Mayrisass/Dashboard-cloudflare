@@ -12,6 +12,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from '../src/lib/api.js';
+import { SECURITY_HEADERS } from '../src/lib/security.js';
+import { clientIp } from '../src/lib/ratelimit.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../public', import.meta.url)));
 const PORT = Number(process.env.PORT || 8787);
@@ -32,11 +34,18 @@ const CONTENT_TYPES = {
 };
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { 'cache-control': 'no-store', ...headers });
+  // Mirror public/_headers: the Node server stands in for the edge, so it must
+  // send the same policy or local behaviour differs from production.
+  res.writeHead(status, { 'cache-control': 'no-store', ...SECURITY_HEADERS, ...headers });
   res.end(body);
 }
 
 async function serveStatic(req, res, pathname) {
+  if (pathname === '/_headers' || pathname === '/_redirects') {
+    // Consumed at deploy time by Cloudflare, never served.
+    send(res, 404, 'Not found');
+    return;
+  }
   const requested = pathname === '/' ? '/index.html' : pathname;
   const safe = normalize(requested).replace(/^(\.\.[/\\])+/, '');
   const filePath = join(ROOT, safe);
@@ -81,6 +90,7 @@ const server = createServer(async (req, res) => {
       const response = await handleApi(new URL(fetchRequest.url), process.env, {
         method: fetchRequest.method,
         headers: fetchRequest.headers,
+        ip: clientIp(fetchRequest.headers) || req.socket.remoteAddress || null,
       });
       const body = Buffer.from(await response.arrayBuffer());
       const headers = Object.fromEntries(response.headers);

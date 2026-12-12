@@ -9,6 +9,8 @@
 
 import { handleApi } from './lib/api.js';
 import { runMonitor } from './lib/monitor.js';
+import { withSecurityHeaders } from './lib/security.js';
+import { clientIp } from './lib/ratelimit.js';
 
 export default {
   /**
@@ -43,18 +45,20 @@ export default {
         waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : null,
         method: request.method,
         headers: request.headers,
+        ip: clientIp(request.headers),
       });
 
       const withCors = new Response(response.body, response);
       withCors.headers.set('access-control-allow-origin', '*');
-      withCors.headers.set('x-frame-options', 'DENY');
-      return withCors;
+      return withSecurityHeaders(withCors);
     }
 
     // Static assets. `run_worker_first` is enabled so /api/* is never shadowed by
     // a file, which means we must forward everything else to the asset binding.
     if (env && env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      // Edge-served assets get their headers from public/_headers; applying them
+      // here as well covers the paths that do reach the Worker (SPA fallback).
+      return withSecurityHeaders(await env.ASSETS.fetch(request));
     }
     return new Response('Dashboard assets are not bound. Did you run `wrangler deploy`?', {
       status: 500,

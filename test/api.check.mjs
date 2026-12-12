@@ -162,6 +162,31 @@ const getRun = await call(
 );
 check('GET on the run endpoint is rejected', getRun.status === 405, String(getRun.status));
 
+/* ---------------------------------------------------------------- hardening */
+
+{
+  const withHeaders = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1`);
+  check('api responses carry a CSP', /default-src 'none'/.test(withHeaders.headers.get('content-security-policy') || ''));
+  check('api responses carry nosniff', withHeaders.headers.get('x-content-type-options') === 'nosniff');
+  check('api responses carry a rate limit header', Number(withHeaders.headers.get('x-ratelimit-limit')) > 0);
+
+  // Per-IP gate on the endpoint that fans out to an RPC.
+  const env = { DEMO: '1', RATE_LIMIT_SCAN: 2 };
+  const ip = '203.0.113.55';
+  const path = `/api/scan?chain=ethereum&address=${ADDRESS}&demo=1`;
+  const first = await call(path, env, { ip });
+  const second = await call(path, env, { ip });
+  const third = await call(path, env, { ip });
+  check('requests under the limit succeed', first.status === 200 && second.status === 200);
+  check('the request over the limit is 429', third.status === 429, String(third.status));
+  check('429 explains itself', third.body?.error === 'Rate limit exceeded');
+  check('429 tells the client when to retry', Number(third.headers.get('retry-after')) > 0);
+  check('429 counts down to zero remaining', third.headers.get('x-ratelimit-remaining') === '0');
+
+  const otherIp = await call(path, env, { ip: '198.51.100.7' });
+  check('a different client is unaffected', otherIp.status === 200);
+}
+
 /* ---------------------------------------------------------------- failure */
 
 const brokenFetch = async () => {

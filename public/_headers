@@ -1,0 +1,13 @@
+# Consumed by Cloudflare at deploy time (never served). Must stay in sync with
+# src/lib/security.js — test/security.check.mjs fails the build if it drifts.
+#
+# frame-ancestors / X-Frame-Options are intentionally omitted: they would block
+# embedding, including preview panes. See docs/operations.md to add them for a
+# public deployment.
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'; worker-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin

@@ -177,6 +177,43 @@ refuses the range). `scenario` picks a fixture in demo mode. Responses are cache
 The response is documented by example: open the dashboard's *Raw scan payload* panel,
 or `curl` the endpoint and read the JSON.
 
+## 7b. Exposure: rate limits and framing
+
+`/api/scan` is the expensive endpoint — one request becomes several RPC calls. Anyone
+with the URL can spend your quota, so it is limited per client IP:
+
+```bash
+# in [vars] or as a secret
+RATE_LIMIT_SCAN = "30"      # requests per minute per IP (default 30)
+RATE_LIMIT_MONITOR = "10"   # POST /api/monitor/run per minute (default 10)
+```
+
+Over the limit you get `429` with `Retry-After`, and every response carries
+`x-ratelimit-limit` / `-remaining` / `-reset`. Counters use the `STATE` KV namespace when
+bound (approximate — KV is eventually consistent) and per-isolate memory otherwise. A
+failing counter degrades **open** on purpose: a broken rate limiter should not take the
+dashboard down.
+
+Without `cf-connecting-ip` the limiter skips rather than bucketing every anonymous caller
+together, since one shared bucket would let a single client lock everyone out. For hard
+guarantees put Cloudflare's own Rate Limiting rules in front of the Worker.
+
+### Framing
+
+`public/_headers` deliberately omits `frame-ancestors` and `X-Frame-Options` so the page
+can be embedded (preview panes, internal portals). If you deploy this publicly and nobody
+needs to embed it, add:
+
+```
+/*
+  Content-Security-Policy: … ; frame-ancestors 'none'
+  X-Frame-Options: DENY
+```
+
+Bear in mind that `test/security.check.mjs` asserts the file matches
+`src/lib/security.js` and that framing is *not* blocked, so update both the constant and
+that assertion — the failure is the point: it stops a silent, unintended policy change.
+
 ## 8. Honest limitations
 
 * **No storage proofs.** The dashboard trusts whichever RPC it is configured with. A
@@ -194,4 +231,5 @@ or `curl` the endpoint and read the JSON.
   contract under construction, or one at a counterfactual address, looks the same. In
   practice, for an admin slot, no code means a key.
 * **Rate limits.** Public endpoints throttle; the demo mode exists partly so the UI can
-  be developed without hammering them.
+  be developed without hammering them. The dashboard's own limiter (§7b) protects your
+  quota, not the upstream provider's.

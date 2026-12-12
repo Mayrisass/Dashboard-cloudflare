@@ -75,6 +75,9 @@ RPC endpoints are overridable per chain: `RPC_ETHEREUM`, `RPC_POLYGON`, `RPC_ARB
 | `GET /api/monitor/state` | watchlist, stored snapshots, which state backend is live |
 | `POST /api/monitor/run` | run the monitor now (`x-monitor-token`), `?dry=1` skips the webhook |
 
+Responses carry `x-ratelimit-limit` / `-remaining` / `-reset`; over the limit they are
+`429` with `Retry-After`.
+
 ```bash
 curl "https://<worker>/api/scan?chain=ethereum&address=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 ```
@@ -163,6 +166,8 @@ src/lib/rpc.js             JSON-RPC batching, timeouts, endpoint fallbacks
 src/lib/keccak.js          dependency-free keccak256 → selectors, topics, slots
 src/lib/abi.js             minimal ABI encode/decode
 src/lib/monitor.js         watchlist, snapshot diffing, alerts, webhook
+src/lib/security.js        CSP + security headers (mirrored in public/_headers)
+src/lib/ratelimit.js       per-client fixed-window limiter for the RPC fan-out
 src/lib/mock-rpc.js        demo fixtures (a stub RPC, not a chain simulator)
 public/                    dashboard: index.html, app.js, styles.css (no build step)
 scripts/dev-server.mjs     local server using the same handler as the Worker
@@ -187,13 +192,42 @@ npm test
   plus an empty-address case.
 * `test/api.check.mjs` — routing, validation, the demo toggle, the live
   edge-cache path (store then hit, with no second RPC call) and the 502 error shape.
+* `test/security.check.mjs` — CSP/`_headers` parity, policy-vs-source compatibility
+  (no inline scripts, handlers or eval), the rate limiter's window maths and its
+  degrade-open behaviour.
 * `test/ui.check.mjs` — renders `public/app.js` against the real API handler in jsdom
-  and asserts the cards, tables, timeline, pin flow and error path.
+  and asserts the cards, tables, timeline, pin flow, error path — and that a hostile
+  token name renders as text rather than markup.
 
 CI runs the lot on every push, then does a `wrangler deploy --dry-run` so a broken
 import or config cannot reach `main` and fail at deploy time.
 
 ---
+
+## Security posture
+
+The dashboard renders strings it did not author — `name`, `symbol`, `version` come from
+whatever contract you point it at, and everything else comes from an RPC you may not
+control. So:
+
+- **CSP** — `default-src 'none'; script-src 'self'; …`, served from `public/_headers`
+  for static assets and from the Worker for `/api/*`. `script-src` has no
+  `unsafe-inline` and no `unsafe-eval`; there is no inline script, no inline event
+  handler and no third-party origin in the page.
+- **Escaping** — every chain-controlled string passes through `esc()` before it reaches
+  markup. Proven behaviourally: a fixture returns `<img src=x onerror=alert(1)>` as the
+  token name and the test asserts the DOM contains no `<img>`, no injected `<script>`,
+  and the payload as *text*.
+- **Header parity** — `public/_headers` and `src/lib/security.js` must stay identical;
+  a test fails the build if they drift.
+- **Rate limiting** — `/api/scan` fans out to a public RPC, so it is gated per client IP
+  (`RATE_LIMIT_SCAN`, default 30/min) with `429` + `Retry-After` and `x-ratelimit-*`
+  headers. Counters live in KV when bound, memory otherwise; a broken counter degrades
+  **open**, because refusing legitimate traffic is worse than one uncounted request.
+- **Deliberately absent** — `frame-ancestors` / `X-Frame-Options`. They are the right
+  default for a public deployment but would block embedding, including preview panes.
+  One line in `public/_headers` when you want them; see
+  [`docs/operations.md`](docs/operations.md).
 
 ## Performance and the Cloudflare plan
 

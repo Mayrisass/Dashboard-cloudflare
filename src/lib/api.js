@@ -7,6 +7,8 @@ import { CHAINS, chainByKey, publicChain } from './chains.js';
 import { scanProxy } from './fiat-token.js';
 import { createMockFetch, DEMO_SCENARIOS } from './mock-rpc.js';
 import { runMonitor, readMonitorState } from './monitor.js';
+import { SECURITY_HEADERS } from './security.js';
+import { rateLimit, rateLimitHeaders } from './ratelimit.js';
 
 const MAX_LOOKBACK = 2_000_000;
 const MIN_LOOKBACK = 1_000;
@@ -15,8 +17,7 @@ const CACHE_TTL_SECONDS = 30;
 const BASE_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
-  'referrer-policy': 'no-referrer',
-  'x-content-type-options': 'nosniff',
+  ...SECURITY_HEADERS,
 };
 
 function json(body, status = 200, extraHeaders = {}) {
@@ -124,11 +125,27 @@ export async function handleApi(url, env = {}, options = {}) {
       return json({ ok: false, error: 'Bad or missing x-monitor-token' }, 401);
     }
 
+    const gate = await rateLimit(env, {
+      ip: options.ip,
+      bucket: 'monitor',
+      limit: env.RATE_LIMIT_MONITOR || 10,
+    });
+    if (!gate.allowed) {
+      return json(
+        { ok: false, error: 'Rate limit exceeded' },
+        429,
+        {
+          ...rateLimitHeaders(gate),
+          'retry-after': String(Math.max(1, Math.ceil((gate.resetAt - Date.now()) / 1000))),
+        },
+      );
+    }
+
     const result = await runMonitor(env, {
       notify: !falsey(url.searchParams.get('dry')),
       fetchImpl: options.httpFetch,
     });
-    return json(result);
+    return json(result, 200, rateLimitHeaders(gate));
   }
 
   if (path === '/api/scan') {
@@ -136,6 +153,30 @@ export async function handleApi(url, env = {}, options = {}) {
     const chain = chainByKey(chainKey);
     if (!chain) {
       return json({ ok: false, error: `Unknown chain "${chainKey}"` }, 400);
+    }
+
+    // This endpoint fans out to a public RPC; limit per client before doing work.
+    const gate = await rateLimit(env, {
+      ip: options.ip,
+      bucket: 'scan',
+      limit: env.RATE_LIMIT_SCAN || 30,
+    });
+    if (!gate.allowed) {
+      return json(
+        {
+          ok: false,
+          error: 'Rate limit exceeded',
+          limit: gate.limit,
+          windowSeconds: 60,
+          retryAt: new Date(gate.resetAt).toISOString(),
+          hint: 'Set RATE_LIMIT_SCAN to change the limit, or front the Worker with Cloudflare rate limiting rules.',
+        },
+        429,
+        {
+          ...rateLimitHeaders(gate),
+          'retry-after': String(Math.max(1, Math.ceil((gate.resetAt - Date.now()) / 1000))),
+        },
+      );
     }
 
     const address = url.searchParams.get('address') || chain.presets[0]?.address;
@@ -172,13 +213,17 @@ export async function handleApi(url, env = {}, options = {}) {
         fetchImpl: demo ? createMockFetch(scenario) : options.httpFetch || fetch,
       });
 
-      const response = json({
-        ok: true,
-        scan,
-        demo,
-        scenario: demo ? scenario : undefined,
-        available_chain: publicChain(chain),
-      });
+      const response = json(
+        {
+          ok: true,
+          scan,
+          demo,
+          scenario: demo ? scenario : undefined,
+          available_chain: publicChain(chain),
+        },
+        200,
+        rateLimitHeaders(gate),
+      );
 
       if (cache && !demo) {
         // Cache a clone; the body of the original is returned to this caller.
@@ -201,6 +246,7 @@ export async function handleApi(url, env = {}, options = {}) {
             : `Check that ${rpcOverride(env, chain) || chain.rpc} answers eth_* calls, or set DEMO=1.`,
         },
         502,
+        rateLimitHeaders(gate),
       );
     }
   }
