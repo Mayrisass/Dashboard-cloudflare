@@ -225,6 +225,10 @@ that assertion — the failure is the point: it stops a silent, unintended polic
 * **Source is not verified.** The dashboard hashes bytecode; it does not prove the
   bytecode matches a published source file. Compile `contracts/FiatTokenProxy.flattened.sol`
   locally and compare hashes if you need that.
+* **Getter drift.** The probes are checked against a vendored snapshot of Circle's
+  contracts, not against the chain at runtime. If a future implementation drops a getter
+  the dashboard shows `n/a`; that is visible, not silent, but refresh
+  `contracts/abi/upstream-surface.json` when Circle changes the contracts.
 * **The implementation is a black box here.** Token-level risks (mint authority,
   blacklist, EIP-3009 replay) are out of scope for a proxy inspector.
 * **EOA detection is an inference.** `eth_getCode == 0x` means "no code *now*". A

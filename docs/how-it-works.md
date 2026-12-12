@@ -204,3 +204,20 @@ Worth listing, because each absence is a design decision with a consequence:
 | Upgrade history | `eth_getLogs` on `Upgraded(address)` = `0xbc7cd75a…5c2d3b` and `AdminChanged(address,address)` = `0x7e644d79…c9798f` |
 
 All of it is read-only. The dashboard never has a reason to hold a key.
+
+---
+
+## 8. Which getters actually exist
+
+Every getter this dashboard calls was checked against Circle's own contracts
+(`circlefin/stablecoin-evm`), not just the flattened file — see
+`contracts/abi/upstream-surface.json` and `test/abi-surface.check.mjs`.
+
+Two details that are easy to get wrong:
+
+* **`version()` returns `"2"`** on `FiatTokenV2_1` and later. It exists for the EIP-712
+  domain separator, not for semantic versioning.
+* **`mintingFinished()` is legacy.** The original V1 had a `finalize()` path that set it;
+  modern implementations no longer expose it, so on a current deployment the call
+  reverts and the dashboard reports it as unavailable. That is correctness, not a bug —
+  and it is why the field is never used to decide whether a token is "finished".

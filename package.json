@@ -16,7 +16,8 @@
     "preview": "wrangler dev",
     "tail": "wrangler tail",
     "verify:live": "node scripts/live-verify.mjs",
-    "bench:keccak": "node scripts/bench-keccak.mjs"
+    "bench:keccak": "node scripts/bench-keccak.mjs",
+    "surface:refresh": "node scripts/refresh-upstream-surface.mjs"
   },
   "devDependencies": {
     "jsdom": "^31.2.0",
