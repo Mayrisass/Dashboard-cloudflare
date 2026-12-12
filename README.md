@@ -1,5 +1,7 @@
 # FiatToken Proxy Monitor
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Mayrisass/Dashboard-cloudflare)
+
 A read-only Cloudflare Worker dashboard for **Centre / Crypto.com `FiatTokenProxy`**
 contracts — the upgradeable proxy that fronts USDC-style tokens.
 
@@ -62,12 +64,17 @@ populated) — so you can watch the findings engine change its verdict.
 The Worker needs your Cloudflare account, so this part is yours to click. No terminal, no
 token to create — Cloudflare's build service reads `wrangler.toml` itself.
 
+**One click.** <https://deploy.workers.cloudflare.com/?url=https://github.com/Mayrisass/Dashboard-cloudflare>
+— authorise GitHub and Cloudflare, accept the defaults, deploy. This clones the repository
+into your own account and wires up Workers Builds, so later pushes redeploy themselves. It
+needs a **public** repository, which this one is.
+
+**Or the plain dashboard flow**, which also works if you ever make the repo private again:
+
 1. <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Workers** →
    **Import a repository** (the "Connect to Git" flow).
 2. Authorise the **Cloudflare Workers GitHub App** for the `Dashboard-cloudflare`
-   repository. This matters: the repo is **private**, and the one-click
-   `deploy.workers.cloudflare.com` button only works for public repositories, so use this
-   flow instead of the button.
+   repository (a private repo needs this explicit grant; a public one does not).
 3. Pick branch `main`. Build command: leave blank. Deploy command: `npx wrangler deploy`
    (Cloudflare pre-fills it from `package.json`).
 4. **Deploy**. First build takes ~30–60 s, then you get
@@ -87,7 +94,7 @@ The local dev server is Node; the deployed Worker is `workerd`. Both can be chec
 
 ```bash
 npm run preview      # wrangler dev --local: the real runtime, real asset binding
-npm test             # 12 suites, including the single-file, docs and UI renders
+npm test             # 13 suites, including the single-file, docs, secrets and UI renders
 ```
 
 `npm run preview` serves the same page from the same `public/` directory through the same
