@@ -164,9 +164,12 @@ This is a sanity gate, not a security proof — it catches the loud failures.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/health` | liveness, whether demo mode is on, available chains |
+| `GET /api/health` | liveness, whether demo mode is on, available chains, `access: enforced \| off` |
+| `GET /api/whoami` | the Access-verified email (or that the dashboard is open) |
 | `GET /api/chains` | chain keys, chain ids, explorer URLs, known presets |
+| `GET /api/endpoints?chain=` | public RPC hosts for browser-direct mode (never the `RPC_*` override) |
 | `GET /api/scan?chain=&address=&watch=&lookback=&scenario=` | the full inspection |
+| `GET /api/monitor/state`, `POST /api/monitor/run` | watchlist snapshots; on-demand monitor run |
 
 `chain` is one of `ethereum`, `polygon`, `arbitrum`, `optimism`, `base`, `avalanche`
 (or add your own in `src/lib/chains.js`). `watch` adds a holder/minter lookup.
@@ -197,6 +200,18 @@ dashboard down.
 Without `cf-connecting-ip` the limiter skips rather than bucketing every anonymous caller
 together, since one shared bucket would let a single client lock everyone out. For hard
 guarantees put Cloudflare's own Rate Limiting rules in front of the Worker.
+
+### Browser-direct endpoints
+
+`GET /api/endpoints` hands a browser the RPC hosts that direct mode will call from the
+tab, so the rule is: **only public hosts may appear there**. `RPC_<CHAIN>` and `RPC_URL`
+are excluded on purpose — they usually carry a provider API key, and a response served to
+a browser publishes it. Extra public hosts go in `DIRECT_ENDPOINTS` (comma-separated,
+`https` only, URLs with embedded credentials are dropped), and each one must also be added
+to `connect-src` in `src/lib/security.js` **and** `public/_headers`. The test suite walks
+every chain's `rpc` + fallbacks and fails if `connect-src` does not cover the host, because
+a missing entry makes direct mode fail with a generic "could not reach" error rather than a
+visible policy error.
 
 ### Framing
 

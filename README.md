@@ -71,6 +71,12 @@ locally, so the read happens from your machine and never touches the Worker's eg
 The blue banner names the endpoint that answered, the badge switches to
 `browser-direct`, and if every endpoint fails the error lists each host with its reason.
 
+`RPC_<CHAIN>` / `RPC_URL` overrides are **never** returned by `/api/endpoints`, because
+those normally hold an API-keyed provider URL and this response is served to a browser —
+publishing it would leak the key and bill the visitor's scans to your account. To add an
+extra public host, use `DIRECT_ENDPOINTS=https://my-node.example/rpc` (comma-separated,
+https only, credentials in the URL are dropped) and add the same host to `connect-src`.
+
 The preference is remembered in `localStorage['ftpm:direct']`. `connect-src` in
 `src/lib/security.js` *and* `public/_headers` must keep listing the same hosts; the
 browser imports `public/lib/*`, generated from `src/lib/*` by `npm run sync:web`

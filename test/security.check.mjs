@@ -16,6 +16,7 @@ import {
   withSecurityHeaders,
 } from '../src/lib/security.js';
 import { rateLimit, rateLimitHeaders, clientIp } from '../src/lib/ratelimit.js';
+import { CHAINS } from '../src/lib/chains.js';
 
 let fails = 0;
 const check = (label, condition, extra) => {
@@ -198,6 +199,44 @@ function fakeKv() {
   const resilient = await rateLimit(failing, { ...options, ip: '203.0.113.9' });
   check('a broken counter degrades open, not closed', resilient.allowed === true && resilient.skipped === 'counter unavailable');
 }
+
+/* --------------------------------- every RPC host a browser may be handed */
+
+/**
+ * Browser-direct mode fetches <chain>.rpc and its fallbacks from the tab, so a
+ * host missing from connect-src fails *silently* — the scan just errors with a
+ * generic "could not reach" message. Assert the policy actually covers what
+ * /api/endpoints is allowed to return.
+ */
+function connectSrcCovers(url) {
+  const directive = CSP.split(';').map((part) => part.trim()).find((part) => part.startsWith('connect-src'));
+  const sources = directive.split(/\s+/).slice(1);
+  const target = new URL(url);
+  return sources.some((source) => {
+    if (source === "'self'") return target.origin === 'http://localhost:8787';
+    if (!source.startsWith('https://')) return false;
+    const host = source.slice('https://'.length);
+    if (host.startsWith('*.')) {
+      const suffix = host.slice(1); // ".publicnode.com"
+      return target.hostname.endsWith(suffix) && target.hostname.length > suffix.length;
+    }
+    return target.hostname === host;
+  });
+}
+
+const rpcHosts = CHAINS.flatMap((chain) => [chain.rpc, ...(chain.rpcFallbacks || [])]);
+for (const url of rpcHosts) {
+  check(`connect-src allows ${new URL(url).hostname}`, connectSrcCovers(url));
+}
+
+check(
+  'connect-src does not allow an arbitrary third-party origin',
+  !connectSrcCovers('https://evil.example/rpc'),
+);
+check(
+  'connect-src does not use a blanket https: wildcard',
+  !CSP.includes('connect-src https:') && !/connect-src[^;]*\shttps:\s/.test(CSP),
+);
 
 console.log(fails ? `\n${fails} failure(s)` : '\nsecurity checks ok');
 process.exit(fails ? 1 : 0);
