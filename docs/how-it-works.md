@@ -221,3 +221,16 @@ Two details that are easy to get wrong:
   modern implementations no longer expose it, so on a current deployment the call
   reverts and the dashboard reports it as unavailable. That is correctness, not a bug —
   and it is why the field is never used to decide whether a token is "finished".
+
+## 9. Reading from the browser instead of the Worker
+
+The deployed Worker makes every RPC call from its own egress. In a sandboxed preview
+that egress can be blocked, and then no read can be proven at all. Browser-direct mode
+moves only the *transport*, never the logic: `public/lib/*` is a byte-identical copy of
+`src/lib/*` (checked by `test/web-libs.check.mjs`), so the same `scanProxy` produces the
+same `Scan` object whether it ran in the Worker or in the tab.
+
+The Worker's contribution shrinks to `GET /api/endpoints?chain=…` — routing data, not
+reads. Consequence for the security model: `connect-src` can no longer be `'self'`, so it
+names an explicit public-RPC allowlist and `test/security.check.mjs` asserts it stays a
+list of known hosts rather than a blanket `https:`.
