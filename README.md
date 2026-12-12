@@ -72,6 +72,8 @@ RPC endpoints are overridable per chain: `RPC_ETHEREUM`, `RPC_POLYGON`, `RPC_ARB
 | `GET /api/health` | liveness, demo state, chain keys |
 | `GET /api/chains` | chains, chain ids, explorers, preset addresses |
 | `GET /api/scan` | full inspection — see below |
+| `GET /api/monitor/state` | watchlist, stored snapshots, which state backend is live |
+| `POST /api/monitor/run` | run the monitor now (`x-monitor-token`), `?dry=1` skips the webhook |
 
 ```bash
 curl "https://<worker>/api/scan?chain=ethereum&address=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
@@ -116,9 +118,34 @@ see the review.
 
 ---
 
+## Monitoring
+
+The dashboard shows state when you look; the **cron monitor** compares state across
+looks and tells you what moved. `src/lib/monitor.js` runs from the Worker's
+`scheduled()` handler and stores one snapshot per target in KV.
+
+It alerts on changes to the four things that matter — implementation address,
+implementation bytecode, admin, and the proxy's own bytecode (an immutable proxy should
+never change) — plus pause flips, new critical/high findings, and scan failures.
+Alerts are diffed against stored state, so a persistent outage fires once instead of
+every five minutes, and the first observation is a silent baseline *unless* it is
+already failing.
+
+```bash
+npx wrangler kv namespace create STATE     # then uncomment [[kv_namespaces]]
+npx wrangler secret put SLACK_WEBHOOK     # Slack or Discord webhook
+npx wrangler secret put MONITOR_TOKEN     # enables POST /api/monitor/run
+# WATCHLIST = "ethereum:0x…,polygon:0x…"   in [vars]; crons = ["*/5 * * * *"]
+```
+
+Without the KV binding everything still runs but reports `stateBackend: "memory"` —
+snapshots die with the isolate, which is exactly the failure the field exists to
+expose. Full setup and the alert table: [`docs/operations.md`](docs/operations.md).
+
 ## Pinning
 
-The Implementation card can pin the current bytecode hash in `localStorage`. The next
+The Implementation card can pin the current bytecode hash in `localStorage` — a
+per-browser convenience; the cron monitor above is the durable version. The next
 scan that returns a different hash renders a red **hash CHANGED since pin** badge. It is
 a five-second intrusion-detection system for the only event that really matters on this
 contract.
@@ -135,6 +162,7 @@ src/lib/fiat-token.js      the scan: slots, getters, token state, logs, findings
 src/lib/rpc.js             JSON-RPC batching, timeouts, endpoint fallbacks
 src/lib/keccak.js          dependency-free keccak256 → selectors, topics, slots
 src/lib/abi.js             minimal ABI encode/decode
+src/lib/monitor.js         watchlist, snapshot diffing, alerts, webhook
 src/lib/mock-rpc.js        demo fixtures (a stub RPC, not a chain simulator)
 public/                    dashboard: index.html, app.js, styles.css (no build step)
 scripts/dev-server.mjs     local server using the same handler as the Worker

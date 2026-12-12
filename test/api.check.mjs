@@ -126,6 +126,42 @@ check('cache hit skips the network', fetches === fetchesAfterFirst, `fetches ${f
 const noCacheForDemo = await call(`/api/scan?chain=ethereum&address=${ADDRESS}&demo=1`, {}, { cache });
 check('demo scans are never cached', cache.store.size === 1, `size=${cache.store.size}`);
 
+/* ---------------------------------------------------------------- monitor routes */
+
+const monState = await call('/api/monitor/state', { WATCHLIST: `ethereum:${ADDRESS}` });
+check('monitor state 200', monState.status === 200);
+check('monitor state reports a backend', ['memory', 'kv'].includes(monState.body?.stateBackend));
+check(
+  'memory backend is called out as non-durable',
+  monState.body.stateBackend !== 'memory' || typeof monState.body.note === 'string',
+);
+
+const noToken = await call('/api/monitor/run', {}, { method: 'POST' });
+check('run without MONITOR_TOKEN configured is refused', noToken.status === 403, String(noToken.status));
+
+const badToken = await call(
+  '/api/monitor/run',
+  { MONITOR_TOKEN: 'secret', WATCHLIST: `ethereum:${ADDRESS}` },
+  { method: 'POST', headers: { 'x-monitor-token': 'wrong' } },
+);
+check('run with a wrong token is 401', badToken.status === 401, String(badToken.status));
+
+const goodRun = await call(
+  '/api/monitor/run',
+  { MONITOR_TOKEN: 'secret', WATCHLIST: `ethereum:${ADDRESS}`, DEMO: '1' },
+  { method: 'POST', headers: { 'x-monitor-token': 'secret' } },
+);
+check('authorised run executes', goodRun.status === 200 && goodRun.body.watched === 1, JSON.stringify(goodRun.body));
+check('run reports its state backend', ['memory', 'kv'].includes(goodRun.body.stateBackend));
+check('no webhook configured means nothing was sent', goodRun.body.notification.sent === 0);
+
+const getRun = await call(
+  '/api/monitor/run',
+  { MONITOR_TOKEN: 'secret', WATCHLIST: `ethereum:${ADDRESS}`, DEMO: '1' },
+  { method: 'GET', headers: { 'x-monitor-token': 'secret' } },
+);
+check('GET on the run endpoint is rejected', getRun.status === 405, String(getRun.status));
+
 /* ---------------------------------------------------------------- failure */
 
 const brokenFetch = async () => {
