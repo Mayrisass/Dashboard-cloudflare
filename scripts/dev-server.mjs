@@ -78,7 +78,10 @@ const server = createServer(async (req, res) => {
     const fetchRequest = toFetchRequest(req);
 
     if (fetchRequest.url.includes('/api/')) {
-      const response = await handleApi(new URL(fetchRequest.url), process.env, {});
+      const response = await handleApi(new URL(fetchRequest.url), process.env, {
+        method: fetchRequest.method,
+        headers: fetchRequest.headers,
+      });
       const body = Buffer.from(await response.arrayBuffer());
       const headers = Object.fromEntries(response.headers);
       send(res, response.status, body, headers);

@@ -6,6 +6,7 @@
 import { CHAINS, chainByKey, publicChain } from './chains.js';
 import { scanProxy } from './fiat-token.js';
 import { createMockFetch, DEMO_SCENARIOS } from './mock-rpc.js';
+import { runMonitor, readMonitorState } from './monitor.js';
 
 const MAX_LOOKBACK = 2_000_000;
 const MIN_LOOKBACK = 1_000;
@@ -23,6 +24,11 @@ function json(body, status = 200, extraHeaders = {}) {
     status,
     headers: { ...BASE_HEADERS, ...extraHeaders },
   });
+}
+
+function falsey(value) {
+  if (value === undefined || value === null) return false;
+  return ['0', 'false', 'no', 'off'].includes(String(value).toLowerCase());
 }
 
 function truthy(value) {
@@ -78,6 +84,51 @@ export async function handleApi(url, env = {}, options = {}) {
       demoScenarios: DEMO_SCENARIOS,
       chains: CHAINS.map(publicChain),
     });
+  }
+
+  if (path === '/api/monitor/state') {
+    const state = await readMonitorState(env);
+    return json({
+      ok: true,
+      ...state,
+      note:
+        state.stateBackend === 'memory'
+          ? 'No STATE KV binding: snapshots live in this isolate only, so cron runs cannot compare across invocations.'
+          : undefined,
+    });
+  }
+
+  if (path === '/api/monitor/run') {
+    if (options.method && options.method !== 'POST') {
+      return json({ ok: false, error: 'Use POST' }, 405);
+    }
+
+    const expected = env.MONITOR_TOKEN || '';
+    if (!expected) {
+      return json(
+        {
+          ok: false,
+          error: 'MONITOR_TOKEN is not configured',
+          hint: 'Set it with `wrangler secret put MONITOR_TOKEN`, or let the cron trigger run the monitor.',
+        },
+        403,
+      );
+    }
+
+    const headers = options.headers;
+    const supplied =
+      (headers && typeof headers.get === 'function' ? headers.get('x-monitor-token') : null) ||
+      (headers && headers['x-monitor-token']) ||
+      '';
+    if (supplied !== expected) {
+      return json({ ok: false, error: 'Bad or missing x-monitor-token' }, 401);
+    }
+
+    const result = await runMonitor(env, {
+      notify: !falsey(url.searchParams.get('dry')),
+      fetchImpl: options.httpFetch,
+    });
+    return json(result);
   }
 
   if (path === '/api/scan') {

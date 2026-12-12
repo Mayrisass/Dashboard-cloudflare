@@ -8,6 +8,7 @@
  */
 
 import { handleApi } from './lib/api.js';
+import { runMonitor } from './lib/monitor.js';
 
 export default {
   /**
@@ -40,6 +41,8 @@ export default {
       const response = await handleApi(url, env, {
         cache: typeof caches !== 'undefined' && caches.default ? caches.default : null,
         waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : null,
+        method: request.method,
+        headers: request.headers,
       });
 
       const withCors = new Response(response.body, response);
@@ -57,5 +60,33 @@ export default {
       status: 500,
       headers: { 'content-type': 'text/plain' },
     });
+  },
+
+  /**
+   * Cron entry point (see [triggers] in wrangler.toml).
+   * Compares each watched proxy against its stored snapshot and alerts on
+   * changes. Never throws into the runtime: a failed run must be readable in
+   * the logs, not a silent alarm gap.
+   */
+  async scheduled(controller, env, ctx) {
+    try {
+      const result = await runMonitor(env, { notify: true });
+      console.log(
+        JSON.stringify({
+          event: 'monitor.run',
+          cron: controller?.cron ?? null,
+          stateBackend: result.stateBackend,
+          watched: result.watched,
+          alerts: result.alerts.length,
+          severities: result.alerts.map((alert) => alert.severity),
+          notification: result.notification,
+          durationMs: result.durationMs,
+        }),
+      );
+      return result;
+    } catch (error) {
+      console.error('monitor.run failed', error?.stack || error?.message || String(error));
+      return { ok: false, error: error?.message || String(error) };
+    }
   },
 };

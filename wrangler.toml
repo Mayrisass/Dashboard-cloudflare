@@ -20,6 +20,34 @@ binding = "ASSETS"
 [observability]
 enabled = true
 
+# ---------------------------------------------------------------------------
+# Monitoring (optional)
+#
+# The cron handler compares every watched proxy against its last snapshot and
+# alerts on changes. It needs durable state, otherwise each invocation starts
+# from nothing:
+#
+#   npx wrangler kv namespace create STATE
+#   → copy the printed id into `id` below, then uncomment
+#
+# [[kv_namespaces]]
+# binding = "STATE"
+# id = "REPLACE_WITH_KV_NAMESPACE_ID"
+#
+# Without the binding the monitor still runs, but /api/monitor/state and the
+# cron job report `stateBackend: "memory"` — snapshots die with the isolate.
+#
+# Then set the watchlist and (optionally) a webhook:
+#
+#   npx wrangler secret put SLACK_WEBHOOK      # hooks.slack.com or discord
+#   npx wrangler secret put MONITOR_TOKEN      # enables POST /api/monitor/run
+#
+# and schedule the runs:
+#
+# [triggers]
+# crons = ["*/5 * * * *"]
+# ---------------------------------------------------------------------------
+
 [vars]
 # Flip to "1" to serve synthetic fixtures instead of hitting an RPC.
 # DEMO = "1"

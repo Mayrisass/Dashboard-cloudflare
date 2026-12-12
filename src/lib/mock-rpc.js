@@ -79,14 +79,21 @@ const PROXY_MARKERS = [
   selector('changeAdmin(address)'),
 ];
 
-export function createMockFetch(scenario = 'standard', address = IMPLEMENTATION) {
+/**
+ * @param {string} scenario  'standard' | 'eoa' | 'mixed'
+ * @param {{ implSeed?: number, paused?: boolean }} [options]
+ *   implSeed changes the implementation bytecode (and therefore its hash), which
+ *   is how the monitor tests simulate an upgrade. paused flips paused().
+ */
+export function createMockFetch(scenario = 'standard', options = {}) {
   const activeScenario = DEMO_SCENARIOS.includes(scenario) ? scenario : 'standard';
   const admin = activeScenario === 'eoa' ? EOA_ADMIN : MULTISIG_ADMIN;
   const mixed = activeScenario === 'mixed';
-  void address;
+  const implSeed = Number.isFinite(options.implSeed) ? options.implSeed : 11;
+  const paused = options.paused === true;
 
   const proxyCode = fakeBytecode(2518, 7, PROXY_MARKERS);
-  const implementationCode = fakeBytecode(14722, 11);
+  const implementationCode = fakeBytecode(14722, implSeed);
   const adminCode = activeScenario === 'eoa' ? '0x' : fakeBytecode(1842, 23);
 
   const slots = new Map([
@@ -106,7 +113,7 @@ export function createMockFetch(scenario = 'standard', address = IMPLEMENTATION)
     [selector('totalSupply()'), '0x' + uintWord(TOTAL_SUPPLY)],
     [selector('currency()'), '0x' + stringPayload('USD')],
     [selector('version()'), '0x' + stringPayload('2.2')],
-    [selector('paused()'), '0x' + boolWord(false)],
+    [selector('paused()'), '0x' + boolWord(paused)],
     [selector('pauser()'), '0x' + word(EOA_ADMIN)],
     [selector('blacklister()'), '0x' + word(EOA_ADMIN)],
     [selector('masterMinter()'), '0x' + word(MULTISIG_ADMIN)],

@@ -62,39 +62,72 @@ one of three fields moved, and each has a distinct response (§5).
 | `eth_getBalance(proxy) > 0` | ETH is stuck forever (§5 of the review) | fix off-chain, prevent recurrence |
 | `implementation.codeSize == 0` | the proxy is bricked | escalate |
 
-A Cloudflare Cron Trigger is the cheapest way to run this without a server:
+This is implemented — `src/lib/monitor.js` plus the Worker's `scheduled()` handler.
 
-```toml
-# wrangler.toml
-[triggers]
-crons = ["*/5 * * * *"]
+### Set it up
+
+```bash
+# 1. Durable state. Without this the monitor still runs, but snapshots die with
+#    the isolate and it can never compare two runs.
+npx wrangler kv namespace create STATE
+#    → paste the id into wrangler.toml and uncomment [[kv_namespaces]]
+
+# 2. Who to watch, and where to shout
+npx wrangler secret put SLACK_WEBHOOK    # hooks.slack.com/… (Discord webhooks work too)
+npx wrangler secret put MONITOR_TOKEN    # enables POST /api/monitor/run
+
+# WATCHLIST goes in wrangler.toml [vars] or as a secret:
+#   WATCHLIST = "ethereum:0x…,polygon:0x…,base:0x…"
+
+# 3. Schedule it
+#    [triggers]
+#    crons = ["*/5 * * * *"]
+npx wrangler deploy
 ```
 
-```js
-// src/worker.js — add alongside the existing fetch handler
-export default {
-  async fetch(request, env, ctx) { /* ...as shipped... */ },
+Verify without waiting for a cron tick:
 
-  async scheduled(_event, env, ctx) {
-    const chains = (env.WATCHLIST ?? '').split(',').filter(Boolean);
-    for (const entry of chains) {
-      const [chain, address] = entry.split(':');
-      const response = await handleApi(
-        new URL(`https://x/api/scan?chain=${chain}&address=${address}`),
-        env,
-        {},
-      );
-      const { scan } = await response.json();
-      const alerts = scan.findings.filter((f) => ['critical', 'high'].includes(f.severity));
-      if (alerts.length) await notify(env.SLACK_WEBHOOK, { chain, address, alerts });
-    }
-  },
-};
+```bash
+curl -X POST -H "x-monitor-token: $MONITOR_TOKEN" \
+     "https://<worker>/api/monitor/run?dry=1"   # ?dry=1 skips the webhook
+curl "https://<worker>/api/monitor/state"          # what it believes right now
 ```
 
-Set `WATCHLIST="ethereum:0x…,polygon:0x…"` and `wrangler secret put SLACK_WEBHOOK`.
-Keeping the watchlist in a var (not in the page) also means your monitoring survives
-someone clearing their browser.
+### What it alerts on
+
+| Code | Severity | Trigger |
+| --- | --- | --- |
+| `implementation-changed` | critical | implementation bytecode hash moved |
+| `implementation-address-changed` | critical | pointer moved, bytecode identical |
+| `admin-changed` | critical | admin slot changed |
+| `proxy-code-changed` | critical | the proxy's *own* bytecode changed — an immutable proxy should never do this |
+| `new-upgrade` | critical | a newer `Upgraded` event than last time |
+| `admin-became-eoa` | high | admin slot now holds an address with no code |
+| `paused` | high | token flipped to paused |
+| `scan-failed` | high | target stopped answering (deduped: once per distinct error) |
+| `new-finding` | critical/high | a new critical/high finding appeared |
+| `unpaused`, `scan-recovered`, `info` | info | not sent to the webhook |
+
+Alerts are **diffed against stored state**, not re-sent every run: a persistent
+outage alerts once, a persistent pause does not spam, and the first observation is a
+silent baseline — except when that first observation is already failing, which alerts
+immediately so a typo'd address cannot masquerade as a healthy watch target.
+
+The webhook payload is Slack-shaped (`{text}`) and switches to Discord's `{content}`
+when the URL contains `discord`. Nothing is sent for info-only changes, and nothing at
+all if no webhook is configured — the run still returns the alerts in its JSON.
+
+### Scheduled-testing note
+
+`wrangler dev` exposes the cron locally with `--test-scheduled`, then:
+
+```bash
+curl "http://localhost:8787/__scheduled?cron=*/5+*+*+*+*"
+```
+
+Remember `stateBackend: "memory"` means snapshots are per-isolate and the loop cannot
+work; that field is in every response precisely so this failure is visible rather than
+silent.
 
 ## 5. Runbook: an unexpected `Upgraded` event
 
