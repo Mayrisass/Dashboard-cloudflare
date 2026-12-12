@@ -81,9 +81,10 @@ const PROXY_MARKERS = [
 
 /**
  * @param {string} scenario  'standard' | 'eoa' | 'mixed'
- * @param {{ implSeed?: number, paused?: boolean }} [options]
+ * @param {{ implSeed?: number, paused?: boolean, tokenName?: string, symbol?: string }} [options]
  *   implSeed changes the implementation bytecode (and therefore its hash), which
  *   is how the monitor tests simulate an upgrade. paused flips paused().
+ *   tokenName/symbol let tests feed hostile strings through the real decode path.
  */
 export function createMockFetch(scenario = 'standard', options = {}) {
   const activeScenario = DEMO_SCENARIOS.includes(scenario) ? scenario : 'standard';
@@ -91,6 +92,8 @@ export function createMockFetch(scenario = 'standard', options = {}) {
   const mixed = activeScenario === 'mixed';
   const implSeed = Number.isFinite(options.implSeed) ? options.implSeed : 11;
   const paused = options.paused === true;
+  const tokenName = options.tokenName ?? TOKEN_NAME;
+  const tokenSymbol = options.symbol ?? TOKEN_SYMBOL;
 
   const proxyCode = fakeBytecode(2518, 7, PROXY_MARKERS);
   const implementationCode = fakeBytecode(14722, implSeed);
@@ -107,8 +110,8 @@ export function createMockFetch(scenario = 'standard', options = {}) {
   const getters = new Map([
     [selector('admin()'), '0x' + word(admin)],
     [selector('implementation()'), '0x' + word(IMPLEMENTATION)],
-    [selector('name()'), '0x' + stringPayload(TOKEN_NAME)],
-    [selector('symbol()'), '0x' + stringPayload(TOKEN_SYMBOL)],
+    [selector('name()'), '0x' + stringPayload(tokenName)],
+    [selector('symbol()'), '0x' + stringPayload(tokenSymbol)],
     [selector('decimals()'), '0x' + uintWord(DECIMALS)],
     [selector('totalSupply()'), '0x' + uintWord(TOTAL_SUPPLY)],
     [selector('currency()'), '0x' + stringPayload('USD')],

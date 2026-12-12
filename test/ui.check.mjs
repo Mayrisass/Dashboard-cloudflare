@@ -6,6 +6,9 @@
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { handleApi } from '../src/lib/api.js';
+import { scanProxy } from '../src/lib/fiat-token.js';
+import { createMockFetch } from '../src/lib/mock-rpc.js';
+import { chainByKey } from '../src/lib/chains.js';
 
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
@@ -77,6 +80,43 @@ document.querySelector('#refresh').click();
 await new Promise((resolve) => setTimeout(resolve, 60));
 check('invalid address shows error', !document.querySelector('#error-banner').classList.contains('hidden'));
 check('invalid address marks input', document.querySelector('#address').classList.contains('invalid'));
+
+/* ------------------------------------------------------------------ xss path */
+
+// A hostile contract controls name/symbol/version, and a hostile RPC controls
+// everything else. Push a malicious name through the real decode path and make
+// sure the dashboard renders it as text rather than markup.
+const HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+
+globalThis.fetch = async (input) => {
+  const url = new URL(String(input), 'http://localhost:8787');
+  if (url.pathname === '/api/scan') {
+    const scan = await scanProxy(chainByKey('ethereum'), address, {
+      fetchImpl: createMockFetch('standard', { tokenName: HOSTILE, symbol: HOSTILE }),
+      demo: true,
+    });
+    return new Response(JSON.stringify({ ok: true, scan, demo: true, scenario: 'standard' }), {
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  return handleApi(url, { DEMO: '1' }, {});
+};
+
+document.querySelector('#address').value = address;
+document.querySelector('#refresh').click();
+for (let i = 0; i < 60; i++) {
+  if (document.body.textContent.includes('onerror')) break;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+check('hostile token name produced no <img> element', document.querySelectorAll('img').length === 0);
+check('hostile token name produced no <script> element', document.querySelectorAll('script').length === 1);
+check('hostile markup is rendered as text', document.body.textContent.includes('onerror="alert(1)"'));
+check(
+  'the raw payload panel is text, not markup',
+  document.querySelector('#raw-json').children.length === 0,
+);
+check('no console errors while rendering hostile input', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 console.log(fails ? `\n${fails} failure(s)` : '\nUI checks ok');
 process.exit(fails ? 1 : 0);
