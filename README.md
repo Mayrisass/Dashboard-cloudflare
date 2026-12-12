@@ -37,6 +37,21 @@ npm run dev             # needs outbound access to a public RPC
 npx wrangler deploy     # Worker + ./public as static assets
 ```
 
+### One file, no server
+
+`demo/dashboard.html` is the whole dashboard in a single file — stylesheet, scan code and
+an in-page stand-in for the Worker inlined, running `DEMO=1` fixtures. Double-click it; no
+install, no server, no network, no hostname. It is generated, not hand-written:
+
+```bash
+npm run build:standalone   # rebuild after touching public/app.js or src/lib/*
+```
+
+`test/standalone.check.mjs` fails if the committed file is stale, if any `<script src>` or
+`<link rel="stylesheet">` survives (a dangling reference is invisible when a page is opened
+from disk), and if the file does not render a scan in jsdom with scripts enabled — including
+with `localStorage` throwing, which is what a sandboxed iframe does.
+
 `DEMO=1` (or `?demo=1` on the API, or `DEMO="1"` in `wrangler.toml`) swaps the RPC for
 fixtures that answer through the *same* decoding path. Demo mode has three scenarios —
 `standard` (multisig admin), `eoa` (single-key admin), `mixed` (both slot families

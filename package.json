@@ -20,9 +20,11 @@
     "surface:refresh": "node scripts/refresh-upstream-surface.mjs",
     "sync:web": "node scripts/sync-web-libs.mjs",
     "predev": "node scripts/sync-web-libs.mjs",
-    "predev:demo": "node scripts/sync-web-libs.mjs"
+    "predev:demo": "node scripts/sync-web-libs.mjs",
+    "build:standalone": "node scripts/build-standalone.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "jsdom": "^31.2.0",
     "wrangler": "^4.0.0"
   }
