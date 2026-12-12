@@ -27,7 +27,9 @@ export const DEMO_SCENARIOS = ['standard', 'eoa', 'mixed'];
 const IMPLEMENTATION = '0x1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';
 const MULTISIG_ADMIN = '0x9a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d';
 const EOA_ADMIN = '0xe0a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c';
-const SECOND_IMPLEMENTATION = '0x7f5c764cbc14f9669b88837ca1490cca17c31607';
+// Synthetic on purpose: an earlier value collided with the Optimism USDC.e
+// preset, so the fixture served implementation bytecode for that proxy address.
+const SECOND_IMPLEMENTATION = '0x2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f';
 
 const TOKEN_NAME = 'Demo USD Coin';
 const TOKEN_SYMBOL = 'dUSDC';

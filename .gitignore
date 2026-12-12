@@ -10,3 +10,6 @@ coverage/
 *.log
 .env
 .env.local
+
+# output of scripts/live-verify.mjs
+live-verify-report.json
