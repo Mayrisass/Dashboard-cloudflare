@@ -13,10 +13,50 @@ const state = {
   timer: null,
   loading: false,
   // Browser-direct mode: run the scan in this tab instead of asking the Worker.
-  direct: localStorage.getItem('ftpm:direct') === '1',
+  direct: false, // set from prefs below, once the shim exists
 };
 
 const $ = (selector) => document.querySelector(selector);
+
+/**
+ * localStorage is not always available: a sandboxed iframe, a private window or a
+ * page opened as a local file can throw on access. Preferences are a convenience,
+ * so a blocked store must degrade to "not remembered", never to a blank page.
+ */
+const prefs = (() => {
+  try {
+    const probe = 'ftpm:probe';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+
+const readPref = (key) => {
+  try {
+    return prefs ? prefs.getItem(key) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writePref = (key, value) => {
+  try {
+    if (prefs) prefs.setItem(key, value);
+  } catch {
+    /* remembering a preference is best-effort */
+  }
+};
+
+const clearPref = (key) => {
+  try {
+    if (prefs) prefs.removeItem(key);
+  } catch {
+    /* ditto */
+  }
+};
 
 const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (char) =>
@@ -410,7 +450,7 @@ function renderAdmin(scan) {
 function renderImplementation(scan) {
   const impl = scan.implementation;
   const pinKey = pinStorageKey(scan);
-  const pinned = localStorage.getItem(pinKey);
+  const pinned = readPref(pinKey);
   const matches = pinned && pinned === impl.codeHash;
 
   let pinBadge = '';
@@ -629,7 +669,7 @@ function bindCardActions(scan) {
     pin.addEventListener('click', () => {
       const hash = pin.dataset.pin;
       if (!hash) return;
-      localStorage.setItem(pinStorageKey(scan), hash);
+      writePref(pinStorageKey(scan), hash);
       toast('Pinned implementation hash');
       if (state.scanPayload) render(state.scanPayload);
     });
@@ -638,7 +678,7 @@ function bindCardActions(scan) {
   const unpin = document.querySelector('[data-unpin]');
   if (unpin) {
     unpin.addEventListener('click', () => {
-      localStorage.removeItem(pinStorageKey(scan));
+      clearPref(pinStorageKey(scan));
       toast('Pin cleared');
       if (state.scanPayload) render(state.scanPayload);
     });
@@ -680,13 +720,14 @@ $('#scenario').addEventListener('change', () => inspect());
 
 $('#direct').addEventListener('change', (event) => {
   state.direct = event.target.checked;
-  localStorage.setItem('ftpm:direct', state.direct ? '1' : '0');
+  writePref('ftpm:direct', state.direct ? '1' : '0');
   toast(state.direct ? 'Reading the chain in your browser' : 'Reading via the server');
   inspect();
 });
 
 $('#address').addEventListener('input', renderPresets);
 
+state.direct = readPref('ftpm:direct') === '1';
 $('#direct').checked = state.direct;
 
 $('#auto').addEventListener('change', (event) => {

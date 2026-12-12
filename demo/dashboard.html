@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FiatToken Proxy Monitor</title>
+<meta name="description" content="Read-only inspector for Centre/Crypto.com FiatTokenProxy contracts: admin, implementation, storage slots, roles and upgrade history." />
+<meta name="color-scheme" content="dark" />
+<style>
+:root {
+  --bg: #080b11;
+  --bg-elevated: #0e131d;
+  --panel: #111725;
+  --panel-2: #151c2c;
+  --border: #1f2938;
+  --border-strong: #2c3a4f;
+  --text: #e8edf7;
+  --muted: #8a97ad;
+  --muted-dim: #5f6c81;
+  --accent: #6ea8ff;
+  --accent-dim: #22314b;
+  --critical: #ff5f6d;
+  --high: #ff9a4d;
+  --medium: #ffcf5c;
+  --low: #6ec7ff;
+  --info: #93a2b8;
+  --ok: #4fd1a5;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100vh;
+  background-image:
+    radial-gradient(1200px 500px at 15% -10%, rgba(110, 168, 255, 0.09), transparent 70%),
+    radial-gradient(900px 420px at 95% 0%, rgba(110, 168, 255, 0.05), transparent 65%);
+  background-repeat: no-repeat;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 22px 72px;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand { display: flex; gap: 14px; align-items: flex-start; }
+
+.brand-mark {
+  width: 42px; height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(160deg, #182238, #0d1422);
+  display: grid; place-items: center;
+  flex: 0 0 auto;
+}
+
+h1 {
+  font-size: 21px;
+  letter-spacing: -0.015em;
+  margin: 0 0 4px;
+  font-weight: 650;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+
+.masthead-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- controls */
+
+.controls {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  gap: 12px;
+  margin: 22px 0 10px;
+  align-items: end;
+}
+
+@media (max-width: 860px) {
+  .controls { grid-template-columns: 1fr; }
+}
+
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-dim);
+  font-weight: 600;
+}
+
+input[type="text"], select {
+  appearance: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 13px;
+  font-family: var(--mono);
+  width: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="text"]:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(110, 168, 255, 0.15);
+}
+
+input.invalid { border-color: var(--critical); }
+
+button {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  padding: 11px 16px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+  white-space: nowrap;
+}
+
+button:hover { background: #1b2436; border-color: #3a4a63; }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+button.primary {
+  background: linear-gradient(180deg, #2f5fa8, #24478a);
+  border-color: #3f6dbb;
+}
+button.primary:hover { background: linear-gradient(180deg, #356ab8, #275096); }
+
+button.ghost { background: transparent; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.chip {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--border-strong); color: var(--text); }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.toggles { display: flex; gap: 14px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.toggle { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.toggle input { accent-color: var(--accent); }
+
+/* ---------------------------------------------------------------- banners */
+
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 13px 15px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 16px 0;
+  border: 1px solid;
+}
+
+.banner-demo {
+  background: rgba(255, 207, 92, 0.07);
+  border-color: rgba(255, 207, 92, 0.35);
+  color: #ffe6a8;
+}
+.banner-info {
+  background: rgba(110, 168, 255, 0.07);
+  border-color: rgba(110, 168, 255, 0.35);
+  color: #cfe1ff;
+}
+.banner-error {
+  background: rgba(255, 95, 109, 0.08);
+  border-color: rgba(255, 95, 109, 0.4);
+  color: #ffc9cd;
+}
+.banner strong { color: inherit; }
+.banner button { padding: 6px 10px; font-size: 12px; }
+
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- meta strip */
+
+.meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+  font-family: var(--mono);
+}
+.meta-strip span b { color: var(--text); font-weight: 600; }
+.dot { color: var(--muted-dim); }
+
+/* ---------------------------------------------------------------- cards */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.card {
+  background: linear-gradient(180deg, var(--panel), var(--bg-elevated));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  min-width: 0;
+}
+
+.card.wide { grid-column: 1 / -1; }
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.card-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  font-weight: 650;
+  margin: 0;
+}
+
+.badge {
+  font-size: 10.5px;
+  font-family: var(--mono);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.badge.ok { color: var(--ok); border-color: rgba(79, 209, 165, 0.4); background: rgba(79, 209, 165, 0.08); }
+.badge.warn { color: var(--medium); border-color: rgba(255, 207, 92, 0.4); background: rgba(255, 207, 92, 0.08); }
+.badge.bad { color: var(--critical); border-color: rgba(255, 95, 109, 0.4); background: rgba(255, 95, 109, 0.08); }
+.badge.accent { color: var(--accent); border-color: rgba(110, 168, 255, 0.4); background: rgba(110, 168, 255, 0.08); }
+
+/* key/value rows */
+
+.kv { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 9px 14px; font-size: 13px; }
+.kv dt { color: var(--muted-dim); font-size: 12px; padding-top: 2px; }
+.kv dd { margin: 0; min-width: 0; word-break: break-word; }
+
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.wrap { word-break: break-all; }
+.muted { color: var(--muted); }
+.dim { color: var(--muted-dim); }
+.big { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+
+.addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.addr .copy {
+  border: 1px solid var(--border);
+  background: transparent;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  color: var(--muted-dim);
+  font-family: var(--mono);
+}
+.addr .copy:hover { color: var(--text); border-color: var(--border-strong); }
+
+.pill {
+  display: inline-block;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+}
+
+/* findings */
+
+.findings { display: flex; flex-direction: column; gap: 10px; }
+
+.finding {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.012);
+}
+.finding[data-sev="critical"] { border-left-color: var(--critical); }
+.finding[data-sev="high"] { border-left-color: var(--high); }
+.finding[data-sev="medium"] { border-left-color: var(--medium); }
+.finding[data-sev="low"] { border-left-color: var(--low); }
+.finding[data-sev="info"] { border-left-color: var(--info); }
+
+.finding-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.sev {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+}
+.finding[data-sev="critical"] .sev { color: var(--critical); border-color: rgba(255,95,109,.45); }
+.finding[data-sev="high"] .sev { color: var(--high); border-color: rgba(255,154,77,.45); }
+.finding[data-sev="medium"] .sev { color: var(--medium); border-color: rgba(255,207,92,.45); }
+.finding[data-sev="low"] .sev { color: var(--low); border-color: rgba(110,199,255,.45); }
+
+.finding h3 { font-size: 13.5px; margin: 0; font-weight: 620; }
+.finding p { margin: 7px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.finding .hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+.finding .hint::before { content: "→ "; }
+
+/* tables */
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th {
+  text-align: left;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted-dim);
+  font-weight: 600;
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td {
+  padding: 9px 10px 9px 0;
+  border-bottom: 1px solid rgba(31, 41, 56, 0.55);
+  color: var(--text);
+  vertical-align: top;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+tr:last-child td { border-bottom: none; }
+td.empty { color: var(--muted-dim); }
+td .tag { font-family: var(--sans); }
+
+.section-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-dim);
+  margin: 14px 0 6px;
+  font-weight: 650;
+}
+.section-label:first-child { margin-top: 0; }
+
+/* timeline */
+
+.timeline { display: flex; flex-direction: column; gap: 0; }
+.tl-item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 16px;
+  position: relative;
+}
+.tl-item:last-child { padding-bottom: 0; }
+.tl-item::before {
+  content: "";
+  position: absolute;
+  left: 6px; top: 16px; bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+.tl-item:last-child::before { display: none; }
+.tl-dot {
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg);
+  margin-top: 2px;
+  z-index: 1;
+}
+.tl-item[data-kind="adminChanged"] .tl-dot { border-color: var(--medium); }
+.tl-title { font-size: 12.5px; font-weight: 600; }
+.tl-sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-top: 3px; word-break: break-all; }
+
+/* roles grid */
+
+.roles { display: grid; gap: 10px; }
+.role { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 12px; }
+.role-name { color: var(--muted-dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* selectors */
+
+.selectors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.sel {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--muted-dim);
+}
+.sel.present { color: var(--ok); border-color: rgba(79, 209, 165, 0.35); background: rgba(79, 209, 165, 0.06); }
+.sel.absent { color: var(--muted-dim); text-decoration: line-through; opacity: 0.65; }
+
+/* raw json */
+
+details.raw { margin-top: 18px; }
+details.raw summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 0;
+  list-style: none;
+}
+details.raw summary::-webkit-details-marker { display: none; }
+details.raw summary::before { content: "▸ "; color: var(--muted-dim); }
+details.raw[open] summary::before { content: "▾ "; }
+pre {
+  background: #070a10;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  overflow: auto;
+  max-height: 460px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #c3d0e4;
+}
+
+/* skeleton / empty */
+
+.skeleton { display: grid; gap: 12px; }
+.sk-line {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #141b29, #1b2434, #141b29);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.empty-state {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 8px 0;
+}
+
+footer {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-dim);
+  font-size: 12px;
+  line-height: 1.7;
+}
+footer code { font-family: var(--mono); color: var(--muted); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 50;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111725'/%3E%3Cpath d='M10 21V11l6 6 6-6v10' stroke='%236ea8ff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<!-- Generated by scripts/build-standalone.mjs — do not edit by hand. Rebuild with: npm run build:standalone -->
+<div class="banner banner-demo" style="margin:12px 0 0">Offline copy — no server, demo fixtures. Every number below is synthetic.</div>
+<div class="shell">
+
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M4 17V7l8 8 8-8v10" stroke="#6ea8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>FiatToken Proxy Monitor</h1>
+        <p class="subtitle">
+          Read-only inspector for the Centre / Crypto.com <code>FiatTokenProxy</code>.
+          Resolves upgrade authority straight from storage — including the legacy zOS
+          slots most tools skip — and reports what the chain actually says.
+        </p>
+      </div>
+    </div>
+    <div class="masthead-actions">
+      <span id="auth-chip" class="badge accent hidden" title="Cloudflare Access session"></span>
+      <span id="mode-badge" class="badge">idle</span>
+      <button id="refresh" class="primary" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <form id="controls" class="controls" autocomplete="off">
+    <div class="field">
+      <label for="chain">Chain</label>
+      <select id="chain" name="chain"></select>
+    </div>
+    <div class="field">
+      <label for="address">Proxy address</label>
+      <input id="address" name="address" type="text" spellcheck="false" placeholder="0x…" />
+    </div>
+    <div class="field" style="min-width: 190px">
+      <label for="watch">Watch address <span class="dim">(optional)</span></label>
+      <input id="watch" name="watch" type="text" spellcheck="false" placeholder="holder / minter" />
+    </div>
+  </form>
+
+  <div id="presets" class="chips" role="group" aria-label="Known proxies"></div>
+
+  <div class="toggles">
+    <label class="toggle"><input id="auto" type="checkbox" /> Auto-refresh every 30s</label>
+    <label class="toggle" title="Runs the same scan code in this tab and calls a public RPC directly. Use this when the server cannot reach an RPC.">
+      <input id="direct" type="checkbox" /> Read chain in my browser
+    </label>
+    <label class="toggle hidden" id="scenario-wrap">
+      <span>Demo scenario</span>
+      <select id="scenario" style="width: auto; padding: 4px 8px; font-size: 12px;">
+        <option value="standard">standard — multisig admin</option>
+        <option value="eoa">eoa — single-key admin</option>
+        <option value="mixed">mixed — both slot families</option>
+      </select>
+    </label>
+    <span id="last-scan" class="dim mono" style="font-size: 11.5px;"></span>
+  </div>
+
+  <div id="demo-banner" class="banner banner-demo hidden">
+    <span>⚠</span>
+    <div>
+      <strong>Demo fixtures — nothing here is on-chain.</strong>
+      The sandbox that serves this page cannot reach an RPC endpoint, so the scan runs against
+      synthetic fixtures through the exact same decoding path. Deploy the Worker (or run
+      <code class="mono">npm run dev</code> with internet) to read real contracts.
+    </div>
+  </div>
+
+  <div id="direct-banner" class="banner banner-info hidden">
+    <span>◉</span>
+    <div>
+      <strong>Reading the chain directly from this browser.</strong>
+      The page ran the scan itself against <span id="direct-endpoint" class="mono">—</span>,
+      so no server-side RPC is involved. Your network reaches the endpoint; the Worker's may not.
+    </div>
+  </div>
+
+  <div id="error-banner" class="banner banner-error hidden">
+    <span>✕</span>
+    <div><strong id="error-title">Scan failed</strong><div id="error-detail" class="mono" style="margin-top:4px;"></div></div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div id="meta" class="meta-strip"></div>
+    <div class="grid" id="grid"></div>
+    <details class="raw">
+      <summary>Raw scan payload (what the API returned)</summary>
+      <pre id="raw-json"></pre>
+    </details>
+  </div>
+
+  <div id="placeholder">
+    <div class="card">
+      <div class="skeleton">
+        <div class="sk-line" style="width: 34%"></div>
+        <div class="sk-line" style="width: 72%"></div>
+        <div class="sk-line" style="width: 58%"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>
+      Everything is read-only: <code>eth_getStorageAt</code>, <code>eth_call</code>,
+      <code>eth_getCode</code> and <code>eth_getLogs</code>. No wallet, no signing, no writes.
+    </div>
+    <div>
+      A clean scan means "the chain agrees with itself" — not "this token is safe".
+      Verify the admin against the issuer's published address out-of-band.
+    </div>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+/* FiatToken Proxy Monitor — generated by scripts/build-standalone.mjs. Source: public/app.js + src/lib/*. */
+(()=>{var Ue=[{key:"ethereum",chainId:1,name:"Ethereum",short:"ETH",nativeSymbol:"ETH",explorer:"https://etherscan.io",rpc:"https://cloudflare-eth.com",rpcFallbacks:["https://ethereum-rpc.publicnode.com","https://eth.llamarpc.com"],accent:"#627eea",presets:[{label:"USDC",address:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",note:"Centre / Circle native USDC proxy"}]},{key:"polygon",chainId:137,name:"Polygon",short:"POL",nativeSymbol:"POL",explorer:"https://polygonscan.com",rpc:"https://polygon-bor-rpc.publicnode.com",rpcFallbacks:["https://polygon.llamarpc.com"],accent:"#8247e5",presets:[{label:"USDC.e",address:"0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"arbitrum",chainId:42161,name:"Arbitrum One",short:"ARB",nativeSymbol:"ETH",explorer:"https://arbiscan.io",rpc:"https://arb1.arbitrum.io/rpc",rpcFallbacks:["https://arbitrum.llamarpc.com"],accent:"#28a0f0",presets:[{label:"USDC.e",address:"0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"optimism",chainId:10,name:"OP Mainnet",short:"OP",nativeSymbol:"ETH",explorer:"https://optimistic.etherscan.io",rpc:"https://mainnet.optimism.io",rpcFallbacks:["https://optimism.llamarpc.com"],accent:"#ff0420",presets:[{label:"USDC.e",address:"0x7F5c764cBc14f9669B88837ca1490cCa17c31607",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"base",chainId:8453,name:"Base",short:"BASE",nativeSymbol:"ETH",explorer:"https://basescan.org",rpc:"https://mainnet.base.org",rpcFallbacks:["https://base.llamarpc.com"],accent:"#0052ff",presets:[{label:"USDC",address:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",note:"Native USDC on Base"}]},{key:"avalanche",chainId:43114,name:"Avalanche C-Chain",short:"AVAX",nativeSymbol:"AVAX",explorer:"https://snowtrace.io",rpc:"https://api.avax.network/ext/bc/C/rpc",rpcFallbacks:["https://avalanche-c-chain-rpc.publicnode.com"],accent:"#e84142",presets:[{label:"USDC",address:"0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",note:"Native USDC on Avalanche"}]}];function ce(e){return Ue.find(t=>t.key===e)||null}function ut(e){return{key:e.key,chainId:e.chainId,name:e.name,short:e.short,nativeSymbol:e.nativeSymbol,explorer:e.explorer,accent:e.accent,presets:e.presets}}var ht="0x0000000000000000000000000000000000000000",ja="0x"+"00".repeat(32);function W(e){return e.startsWith("0x")||e.startsWith("0X")?e.slice(2):e}function Tn(e){return typeof e=="string"&&/^0x[0-9a-fA-F]*$/.test(e)}function It(e){return e.padStart(64,"0")}function He(e){if(!Tn(e)||W(e).length!==40)throw new TypeError("encodeAddress: bad address "+e);return It(W(e).toLowerCase())}function Fe(e,...t){return e+t.map(a=>It(W(a))).join("")}function le(e,t){let a=t*64,n=e.slice(a,a+64);if(n.length!==64)throw new Error(`abi: payload too short for word ${t}`);return n.toLowerCase()}function $e(e){return e===""?0n:BigInt("0x"+e)}function En(e){return"0x"+W(e).slice(24).padStart(40,"0")}function $n(e){return $e(e)!==0n}function In(e,t){let a=Number($e(le(e,t)))*2,n=Number($e(e.slice(a,a+64))),o=a+64,r=e.slice(o,o+n*2);return{hex:"0x"+r,text:vn(r)}}function vn(e){let t="";for(let a=0;a<e.length;a+=2){let n=parseInt(e.slice(a,a+2),16);n!==0&&(t+=String.fromCharCode(n))}try{let a=new Uint8Array(t.length);for(let n=0;n<t.length;n++)a[n]=t.charCodeAt(n);return new TextDecoder().decode(a).replace(/\u0000/g,"")}catch{return t}}function z(e,t){try{let a=W(t||"");return a.length<64?{ok:!1,reason:"empty return data",values:[]}:{ok:!0,values:e.map((o,r)=>{if(o==="address")return En(le(a,r));if(o==="bool")return $n(le(a,r));if(o==="bytes32")return"0x"+le(a,r);if(o==="string"||o==="bytes")return In(a,r).text;if(/^uint\d*$/.test(o))return $e(le(a,r)).toString();if(/^int\d*$/.test(o)){let s=$e(le(a,r)),i=BigInt(o.slice(3)||256),l=1n<<i-1n;return(s>=l?s-(1n<<i):s).toString()}throw new TypeError("abi: unsupported type "+o)})}}catch(a){return{ok:!1,reason:a.message,values:[]}}}function ft(e,t=18){let a=e.startsWith("-"),n=(a?e.slice(1):e).padStart(t+1,"0"),o=n.slice(0,n.length-t),r=n.slice(n.length-t).replace(/0+$/,"");r.length>6&&(r=r.slice(0,6));let s=o.replace(/\B(?=(\d{3})+(?!\d))/g,",");return(a?"-":"")+s+(r?"."+r:"")}var vt=[0x0000000000000001n,0x0000000000008082n,0x800000000000808an,0x8000000080008000n,0x000000000000808bn,0x0000000080000001n,0x8000000080008081n,0x8000000000008009n,0x000000000000008an,0x0000000000000088n,0x0000000080008009n,0x000000008000000an,0x000000008000808bn,0x800000000000008bn,0x8000000000008089n,0x8000000000008003n,0x8000000000008002n,0x8000000000000080n,0x000000000000800an,0x800000008000000an,0x8000000080008081n,0x8000000000008080n,0x0000000080000001n,0x8000000080008008n],Nt=new Int32Array(24),Lt=new Int32Array(24);for(let e=0;e<24;e++)Nt[e]=Number(vt[e]&0xffffffffn)|0,Lt[e]=Number(vt[e]>>32n)|0;var Nn=new Uint8Array(24),Ot=new Uint8Array(24),Bt=new Uint8Array(24);{let e=1,t=0;for(let a=0;a<24;a++){let n=(a+1)*(a+2)/2%64,o=t,r=(2*e+3*t)%5;Nn[a]=e+5*t,Ot[a]=o+5*r,Bt[a]=n,e=o,t=r}}var je=136,E=new Int32Array(25),$=new Int32Array(25),We=new Int32Array(5),ze=new Int32Array(5);function Ln(){for(let e=0;e<24;e++){for(let n=0;n<5;n++)We[n]=E[n]^E[n+5]^E[n+10]^E[n+15]^E[n+20],ze[n]=$[n]^$[n+5]^$[n+10]^$[n+15]^$[n+20];for(let n=0;n<5;n++){let o=(n+1)%5,r=(n+4)%5,s=We[r]^(We[o]<<1|ze[o]>>>31),i=ze[r]^(ze[o]<<1|We[o]>>>31);E[n]^=s,$[n]^=i,E[n+5]^=s,$[n+5]^=i,E[n+10]^=s,$[n+10]^=i,E[n+15]^=s,$[n+15]^=i,E[n+20]^=s,$[n+20]^=i}let t=E[1],a=$[1];for(let n=0;n<24;n++){let o=Ot[n],r=E[o],s=$[o],i=Bt[n],l,c;if(i===0)l=t,c=a;else if(i<32)l=t<<i|a>>>32-i,c=a<<i|t>>>32-i;else if(i===32)l=a,c=t;else{let p=i-32;l=a<<p|t>>>32-p,c=t<<p|a>>>32-p}E[o]=l,$[o]=c,t=r,a=s}for(let n=0;n<25;n+=5){let o=E[n],r=E[n+1],s=E[n+2],i=E[n+3],l=E[n+4],c=$[n],p=$[n+1],g=$[n+2],m=$[n+3],y=$[n+4];E[n]=o^~r&s,$[n]=c^~p&g,E[n+1]=r^~s&i,$[n+1]=p^~g&m,E[n+2]=s^~i&l,$[n+2]=g^~m&y,E[n+3]=i^~l&o,$[n+3]=m^~y&c,E[n+4]=l^~o&r,$[n+4]=y^~c&p}E[0]^=Nt[e],$[0]^=Lt[e]}}var _t=new Array(256);for(let e=0;e<256;e++)_t[e]=e.toString(16).padStart(2,"0");var K=new Uint8Array(32);function On(e){if(e instanceof Uint8Array)return e;if(typeof e=="string")return new TextEncoder().encode(e);if(Array.isArray(e))return Uint8Array.from(e);throw new TypeError("keccak256: expected Uint8Array or string")}function J(e){let t=On(e),a=Math.ceil((t.length+1)/je)*je,n=new Uint8Array(a);n.set(t),n[t.length]^=1,n[a-1]^=128,E.fill(0),$.fill(0);for(let r=0;r<n.length;r+=je){for(let s=0;s<je/8;s++){let i=r+s*8;E[s]^=n[i]|n[i+1]<<8|n[i+2]<<16|n[i+3]<<24,$[s]^=n[i+4]|n[i+5]<<8|n[i+6]<<16|n[i+7]<<24}Ln()}for(let r=0;r<4;r++){let s=E[r]>>>0,i=$[r]>>>0;K[r*8]=s&255,K[r*8+1]=s>>>8&255,K[r*8+2]=s>>>16&255,K[r*8+3]=s>>>24&255,K[r*8+4]=i&255,K[r*8+5]=i>>>8&255,K[r*8+6]=i>>>16&255,K[r*8+7]=i>>>24&255}let o="0x";for(let r=0;r<32;r++)o+=_t[K[r]];return o}function Bn(e){return J(e).slice(2)}function w(e){return"0x"+Bn(e).slice(0,8)}function gt(e){return J(e)}var de=class extends Error{constructor(t,{method:a,endpoint:n,code:o,data:r}={}){super(t),this.name="RpcError",this.method=a,this.endpoint=n,this.code=o,this.data=r}};function _n(e){let t=new AbortController,a=setTimeout(()=>t.abort(),e);return{signal:t.signal,done:()=>clearTimeout(a)}}async function Pt(e,t,{fetchImpl:a=fetch,timeoutMs:n=15e3}={}){let{signal:o,done:r}=_n(n);try{let s=await a(e,{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify(t),signal:o});if(!s.ok){let l=await s.text().catch(()=>"");throw new de(`HTTP ${s.status} from RPC`,{endpoint:e,data:l.slice(0,300)})}return await s.json()}catch(s){throw s.name==="AbortError"?new de(`RPC timeout after ${n}ms`,{endpoint:e}):s instanceof de?s:new de(s.message||"RPC request failed",{endpoint:e})}finally{r()}}async function pe(e,t,a={}){if(t.length===0)return[];let n=t.map((s,i)=>({jsonrpc:"2.0",id:i,method:s.method,params:s.params||[]})),o=await Pt(e,n,a);if(Array.isArray(o)){let s=new Map(o.map(i=>[i.id,i]));return n.map(i=>{let l=s.get(i.id);return l?l.error?{error:l.error}:{result:l.result}:{error:{message:"missing batch result"}}})}if(!(o&&o.error)){if(t.length===1&&o&&o.result!==void 0)return[{result:o.result}]}let r=[];for(let s of t)try{let i=await Pt(e,{jsonrpc:"2.0",id:1,method:s.method,params:s.params||[]},a);r.push(i.error?{error:i.error}:{result:i.result})}catch(i){r.push({error:{message:i.message}})}return r}function se(e){return!e||typeof e!="string"?"":(e.startsWith("0x")?e.slice(2):e).toLowerCase()}function q(e){let t=se(e);return Math.floor(t.length/2)}function Ie(e){let t=se(e);if(t.length===0)return null;let a=new Uint8Array(t.length/2);for(let n=0;n<a.length;n++)a[n]=parseInt(t.slice(n*2,n*2+2),16);return J(a)}function me(e){let t=se(e);return t?"0x"+t.slice(-40).padStart(40,"0"):null}function ue(e){let t=se(e);return t===""||/^0+$/.test(t)}var Ke=J("org.zeppelinos.proxy.implementation"),Ge=J("org.zeppelinos.proxy.admin");function bt(e){return"0x"+(BigInt(J(e))-1n).toString(16).padStart(64,"0")}var Ye=bt("eip1967.proxy.implementation"),Ve=bt("eip1967.proxy.admin"),Xe=bt("eip1967.proxy.beacon");var Ze={upgraded:gt("Upgraded(address)"),adminChanged:gt("AdminChanged(address,address)")},yt=[{key:"name",signature:"name()",type:"string"},{key:"symbol",signature:"symbol()",type:"string"},{key:"decimals",signature:"decimals()",type:"uint8"},{key:"totalSupply",signature:"totalSupply()",type:"uint256"},{key:"currency",signature:"currency()",type:"string"},{key:"version",signature:"version()",type:"string"},{key:"paused",signature:"paused()",type:"bool"},{key:"pauser",signature:"pauser()",type:"address"},{key:"blacklister",signature:"blacklister()",type:"address"},{key:"masterMinter",signature:"masterMinter()",type:"address"},{key:"owner",signature:"owner()",type:"address"},{key:"mintingFinished",signature:"mintingFinished()",type:"bool",legacy:!0}],Ja=yt.filter(e=>e.legacy).map(e=>e.signature);function Dt(e){return"0x"+BigInt(e).toString(16)}function ve(e){if(typeof e!="string")return null;let t=se(e);return!t||!/^[0-9a-f]+$/.test(t)?null:Number(BigInt("0x"+t))}function Rt(e,t){return!e||!t?!1:e.toLowerCase()===t.toLowerCase()}function Mt(e){return typeof e=="string"&&/^0x[0-9a-fA-F]{40}$/.test(e)}function Pn(e){let t=a=>e.includes(w(a).slice(2));return{admin:t("admin()"),implementation:t("implementation()"),upgradeTo:t("upgradeTo(address)"),upgradeToAndCall:t("upgradeToAndCall(address,bytes)"),changeAdmin:t("changeAdmin(address)")}}async function Je(e,t,a={}){let n=Date.now(),o=a.rpcUrl||e.rpc,r=a.fetchImpl||fetch,s=[];if(!Mt(t))throw new Error(`Not a valid address: ${t}`);let i=[{key:"blockNumber",method:"eth_blockNumber",params:[]},{key:"code",method:"eth_getCode",params:[t,"latest"]},{key:"legacyAdmin",method:"eth_getStorageAt",params:[t,Ge,"latest"]},{key:"legacyImpl",method:"eth_getStorageAt",params:[t,Ke,"latest"]},{key:"eip1967Admin",method:"eth_getStorageAt",params:[t,Ve,"latest"]},{key:"eip1967Impl",method:"eth_getStorageAt",params:[t,Ye,"latest"]},{key:"beacon",method:"eth_getStorageAt",params:[t,Xe,"latest"]},{key:"callAdmin",method:"eth_call",params:[{to:t,data:w("admin()")},"latest"]},{key:"callImpl",method:"eth_call",params:[{to:t,data:w("implementation()")},"latest"]}],l=await pe(o,i,{fetchImpl:r}),c={};if(i.forEach((b,A)=>{c[b.key]=l[A]}),c.blockNumber.error&&!c.code.result)throw new Error(`RPC ${o} did not answer: ${c.blockNumber.error.message||"unknown error"}`);let p=ve(c.blockNumber.result),g=se(c.code.result),m=q(g),y=m>0,d={standard:"none",legacy:{implementationSlot:Ke,adminSlot:Ge,implementationWord:c.legacyImpl.result||null,adminWord:c.legacyAdmin.result||null,implementation:ue(c.legacyImpl.result)?null:me(c.legacyImpl.result),admin:ue(c.legacyAdmin.result)?null:me(c.legacyAdmin.result)},eip1967:{implementationSlot:Ye,adminSlot:Ve,beaconSlot:Xe,implementationWord:c.eip1967Impl.result||null,adminWord:c.eip1967Admin.result||null,beaconWord:c.beacon.result||null,implementation:ue(c.eip1967Impl.result)?null:me(c.eip1967Impl.result),admin:ue(c.eip1967Admin.result)?null:me(c.eip1967Admin.result),beacon:ue(c.beacon.result)?null:me(c.beacon.result)},getters:{admin:null,implementation:null}};if(c.callAdmin.result){let b=z(["address"],c.callAdmin.result);d.getters.admin=b.ok?b.values[0]:null}if(c.callImpl.result){let b=z(["address"],c.callImpl.result);d.getters.implementation=b.ok?b.values[0]:null}let k=d.getters.implementation&&d.getters.implementation!==ht?d.getters.implementation:d.legacy.implementation||d.eip1967.implementation,f=d.getters.admin&&d.getters.admin!==ht?d.getters.admin:d.legacy.admin||d.eip1967.admin,C=!!d.legacy.implementation,T=!!d.eip1967.implementation||!!d.eip1967.beacon;d.standard=C&&T?"mixed":C?"zos-legacy":T?"eip1967":"none",y&&(d.selectors=Pn(g)),d.signals={slotMatchesGetter:!d.legacy.implementation&&!d.eip1967.implementation?!0:Rt(k,d.legacy.implementation||d.eip1967.implementation),adminSlotMatchesGetter:!d.legacy.admin&&!d.eip1967.admin?!0:Rt(f,d.legacy.admin||d.eip1967.admin)};let O=await pe(o,[k?{method:"eth_getCode",params:[k,"latest"]}:{method:"eth_blockNumber",params:[]},f?{method:"eth_getCode",params:[f,"latest"]}:{method:"eth_blockNumber",params:[]}],{fetchImpl:r}).catch(b=>(s.push(`Could not fetch code for implementation/admin: ${b.message}`),[{},{}])),N=k?O[0]?.result:null,B=f?O[1]?.result:null,M=q(N)>0,_=q(B)>0,Z=yt.map(b=>({key:b.key,method:"eth_call",params:[{to:t,data:w(b.signature)},"latest"]})),x={},U={};if(y){let b=await pe(o,Z,{fetchImpl:r});Z.forEach((A,P)=>{let D=b[P]||{},j=yt.find(mt=>mt.key===A.key);if(D.error){U[A.key]=D.error.message||"call failed";return}let re=D.result;if(!re||re==="0x"){U[A.key]="no return data";return}let oe=z([j.type],re);if(!oe.ok){U[A.key]=oe.reason;return}x[A.key]=oe.values[0]})}let H=x.decimals!==void 0?Number(x.decimals):null,ae=x.totalSupply||null,Te=null;if(a.watchAddress&&Mt(a.watchAddress)&&y){let b=a.watchAddress,A=await pe(o,[{method:"eth_call",params:[{to:t,data:Fe(w("balanceOf(address)"),He(b))},"latest"]},{method:"eth_call",params:[{to:t,data:Fe(w("isBlacklisted(address)"),He(b))},"latest"]},{method:"eth_call",params:[{to:t,data:Fe(w("isMinter(address)"),He(b))},"latest"]}],{fetchImpl:r}).catch(()=>[]),P=A[0]?.result?z(["uint256"],A[0].result):{ok:!1},D=A[1]?.result?z(["bool"],A[1].result):{ok:!1},j=A[2]?.result?z(["bool"],A[2].result):{ok:!1};Te={address:b,balance:P.ok?P.values[0]:null,balanceFormatted:P.ok&&H!==null?ft(P.values[0],H):null,blacklisted:D.ok?D.values[0]:null,minter:j.ok?j.values[0]:null}}let Ee=await Dn(o,t,p,{fetchImpl:r,lookbackBlocks:a.lookbackBlocks}),pt=Un({chain:e,address:t,isContract:y,codeSize:m,codeHash:y?Ie(g):null,proxy:d,implementation:k,implementationIsContract:M,implementationCodeSize:q(N),admin:f,adminIsContract:_,adminCodeSize:q(B),tokenFields:x,tokenErrors:U,legacySet:C,eip1967Set:T,events:Ee});return{chain:{key:e.key,chainId:e.chainId,name:e.name,explorer:e.explorer,accent:e.accent},address:t.toLowerCase(),demo:!!a.demo,rpcEndpoint:o.replace(/\/\/.*@/,"//***@"),blockNumber:p,fetchedAt:new Date().toISOString(),latencyMs:Date.now()-n,contract:{isContract:y,codeSize:m,codeHash:y?Ie(g):null},proxy:{standard:d.standard,legacy:d.legacy,eip1967:d.eip1967,getters:d.getters,selectors:d.selectors||null,signals:d.signals},implementation:{address:k||null,isContract:M,codeSize:q(N),codeHash:M?Ie(N):null},admin:{address:f||null,isContract:_,codeSize:q(B),codeHash:_?Ie(B):null,kind:_?"contract":f?"eoa":"none"},token:{name:x.name??null,symbol:x.symbol??null,decimals:H,totalSupply:ae,totalSupplyFormatted:ae&&H!==null?ft(ae,H):null,currency:x.currency??null,version:x.version??null,paused:x.paused??null,mintingFinished:x.mintingFinished??null,errors:U},roles:{owner:x.owner??null,masterMinter:x.masterMinter??null,pauser:x.pauser??null,blacklister:x.blacklister??null},watch:Te,events:Ee,findings:pt,warnings:s}}async function Dn(e,t,a,n){let{fetchImpl:o,lookbackBlocks:r=2e5}=n,s={range:null,upgraded:[],adminChanged:[],truncated:!1,note:null};if(a===null)return{...s,note:"block number unavailable"};let i=p=>Math.max(0,a-p),l=[r,5e4,1e4,2e3].filter((p,g,m)=>p<=r&&m.indexOf(p)===g),c=null;for(let p of l){let g=[{method:"eth_getLogs",params:[{address:t,fromBlock:Dt(i(p)),toBlock:"latest",topics:[Ze.upgraded]}]},{method:"eth_getLogs",params:[{address:t,fromBlock:Dt(i(p)),toBlock:"latest",topics:[Ze.adminChanged]}]}];try{let m=await pe(e,g,{fetchImpl:o}),y=m.find(f=>f.error);if(y){c=y.error.message;continue}let d=(m[0].result||[]).map(Rn).filter(Boolean),k=(m[1].result||[]).map(Mn).filter(Boolean);return{range:{fromBlock:i(p),toBlock:a,blocks:p,effectiveLookback:p},upgraded:d.sort((f,C)=>C.blockNumber-f.blockNumber),adminChanged:k.sort((f,C)=>C.blockNumber-f.blockNumber),truncated:p<r,note:d.length===0&&k.length===0?`No upgrade or admin-change events in the last ${p.toLocaleString("en-US")} blocks`:null}}catch(m){c=m.message}}return{...s,note:`Could not read logs: ${c||"unknown error"}`}}function Rn(e){if(!e||!e.data)return null;let t=z(["address"],e.data);return t.ok?{type:"Upgraded",blockNumber:ve(e.blockNumber),transactionHash:e.transactionHash,implementation:t.values[0],logIndex:ve(e.logIndex)??0}:null}function Mn(e){if(!e||!e.data)return null;let t=z(["address","address"],e.data);return t.ok?{type:"AdminChanged",blockNumber:ve(e.blockNumber),transactionHash:e.transactionHash,previousAdmin:t.values[0],newAdmin:t.values[1],logIndex:ve(e.logIndex)??0}:null}var Ut={critical:0,high:1,medium:2,low:3,info:4};function Un(e){let t=[],a=(r,s,i,l)=>t.push({severity:r,title:s,detail:i,hint:l});if(!e.isContract)return a("critical","No contract at this address",`The address holds ${e.codeSize} bytes of code on ${e.chain.name}. Nothing will delegate here, and any UI pointing at it is wrong.`,"Double-check the address and the selected chain."),t;let{proxy:n}=e;if(n.standard==="none"&&a("medium","No proxy pointers found","Neither the legacy zOS slots nor the EIP-1967 slots hold an implementation address. This looks like a plain (non-proxy) contract, or a proxy that uses a custom slot layout.",'Upgrade risk is lower, but any "is this the official token?" check now depends on the bytecode itself.'),n.standard==="zos-legacy"&&a("info","Legacy zOS slots, not EIP-1967",'Implementation and admin live at keccak256("org.zeppelinos.proxy.implementation") and keccak256("org.zeppelinos.proxy.admin"). Tools that only read the standard EIP-1967 slots will report this proxy as "not a proxy" or show the wrong implementation.',"Read both slot families \u2014 that is exactly what this dashboard does."),n.standard==="mixed"&&a("critical","Both slot families are populated","The proxy has a legacy zOS implementation pointer AND an EIP-1967 pointer. A genuine FiatTokenProxy only ever writes the legacy slots, so two populated families usually means a second proxy layer, a migrated proxy, or an impostor contract built to look legitimate to different tools.","Compare each pointer against the address you expected, and read the proxy bytecode hash."),n.eip1967.beacon&&a("medium","Beacon pointer is set",`The EIP-1967 beacon slot points at ${n.eip1967.beacon}. An upgradeable beacon can change the implementation for every proxy that references it, which is a different (and broader) trust model than this contract implements.`,"Confirm the beacon owner before trusting implementation reads."),n.signals.slotMatchesGetter||a("critical","implementation() disagrees with the storage slot",`The getter returns ${e.proxy.getters.implementation}, the slot holds ${n.legacy.implementation||n.eip1967.implementation}. Only one of them actually receives the delegatecall, so tooling that trusts the getter may be watching the wrong contract.`,"Trust the slot for what executes; treat the getter as a claim to be verified."),n.signals.adminSlotMatchesGetter||a("critical","admin() disagrees with the storage slot",`The getter returns ${n.getters.admin}, the slot holds ${n.legacy.admin||n.eip1967.admin}. Whoever controls the slot \u2014 not the getter \u2014 can upgrade this contract.`,"Do not rely on admin() alone when assessing upgrade authority."),e.implementation?e.implementationIsContract||a("critical","Implementation has no code",`The implementation pointer is ${e.implementation} but no code lives there.`,"The proxy is bricked. Only an admin upgrade can repair it."):a("critical","No implementation address","The proxy points at nothing. Every call either reverts or falls through to nothing, so the token is dead until an admin sets an implementation.","If this is freshly deployed, upgradeTo() has not been called yet \u2014 and the admin slot may still be uninitialised."),e.admin?e.adminIsContract?a("low","Upgrade authority is a contract",`${e.admin} holds ${e.adminCodeSize} bytes of code, so upgrades go through contract logic \u2014 typically a multisig or a timelock. On-chain code does not prove it is a multisig, or that its threshold and signer set are sane.`,"Verify the multisig/timelock configuration out-of-band and record the signer set."):a("high","Upgrade authority is a single EOA",`${e.admin} is an externally owned account: one private key can replace the implementation and therefore rewrite every balance, allowance and blacklist entry. There is no timelock between that key signing and the change taking effect.`,"For a production token, compare this against the published admin (a multisig). If it is not the documented address, that is an incident."):a("critical","No admin recorded","The admin slot is empty. In this contract the constructor sets msg.sender as admin, so an empty admin slot means the proxy was never properly initialised \u2014 or the slot was overwritten by an implementation that collided with it.","Treat upgrade authority as unknown, not absent: whoever can trigger initialisation may claim it."),e.proxy.selectors&&!e.proxy.selectors.upgradeTo&&a("medium","Proxy bytecode lacks upgradeTo()","The expected admin selectors were not found in the runtime bytecode, so this is probably not the FiatTokenProxy build in this repo even though the slots look similar.","Compare the code hash against the known-good deployment for this chain."),e.proxy.selectors&&e.proxy.selectors.upgradeToAndCall&&a("info","upgradeToAndCall is available to the admin","The admin can swap the implementation and run an arbitrary call in the same transaction. Inside that call msg.sender is the proxy itself, so any initialiser the new implementation exposes is effectively callable by the admin \u2014 and if the implementation leaves an initialiser unguarded, by anyone.","After any upgrade, check that no public initialiser was left callable."),e.tokenErrors.name&&a("medium","Implementation does not answer name()","The delegatecall target did not return ERC-20 metadata. It may be a different kind of contract, a paused/malformed token, or an implementation that expects initialisation first.","Read the implementation address directly to see what it actually is."),e.tokenFields.paused===!0&&a("high","Token is paused","Transfers are currently blocked for the whole token by the pauser role.","Expect failed transfers; a pause is a privileged action worth alerting on."),e.tokenFields.mintingFinished===!0&&a("info","mintingFinished is true","The legacy finalize() path has been closed, so masterMinter-driven minting is capped by the remaining minter allowances.",null),e.events&&!e.events.note&&e.events.upgraded.length>0){let r=e.events.upgraded[0];a("info",`Last upgrade at block ${r.blockNumber.toLocaleString("en-US")}`,`Upgraded(${r.implementation}) emitted in tx ${r.transactionHash}.`,"Diff the new implementation bytecode against the previous one before trusting it.")}return t.sort((r,s)=>Ut[r.severity]-Ut[s.severity]),t}var Le=["standard","eoa","mixed"],qe="0x1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",Qe="0x9a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",Ne="0xe0a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c",Ht="0x2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",Hn="Demo USD Coin",Fn="dUSDC",jn=6,Wn=26150000000n*10n**6n,Ft=2395e4,et="0x"+"0".repeat(64),R=e=>W(e).padStart(64,"0"),he=e=>BigInt(e).toString(16).padStart(64,"0"),tt=e=>he(e?1:0);function nt(e){let t=new TextEncoder().encode(e),a=[...t].map(o=>o.toString(16).padStart(2,"0")).join(""),n=a.padEnd(Math.ceil(a.length/64)*64,"0");return he(32)+he(t.length)+n}function kt(e,t,a=[]){let n=t>>>0,o=[];for(let s=0;s<e;s++)n=Math.imul(n,1664525)+1013904223>>>0,o.push((n>>>24).toString(16).padStart(2,"0"));let r=o.join("");return a.forEach((s,i)=>{let c=Math.floor(r.length/(a.length+1))*(i+1);c%2!==0&&(c-=1),r=r.slice(0,c)+W(s)+r.slice(c+s.length)}),"0x"+r}var zn=[w("admin()"),w("implementation()"),w("upgradeTo(address)"),w("upgradeToAndCall(address,bytes)"),w("changeAdmin(address)")];function at(e="standard",t={}){let a=Le.includes(e)?e:"standard",n=a==="eoa"?Ne:Qe,o=a==="mixed",r=Number.isFinite(t.implSeed)?t.implSeed:11,s=t.paused===!0,i=t.tokenName??Hn,l=t.symbol??Fn,c=kt(2518,7,zn),p=kt(14722,r),g=a==="eoa"?"0x":kt(1842,23),m=new Map([[Ge.toLowerCase(),R(n)],[Ke.toLowerCase(),R(qe)],[Ve.toLowerCase(),o?R(n):et],[Ye.toLowerCase(),o?R(Ht):et],[Xe.toLowerCase(),et]]),y=new Map([[w("admin()"),"0x"+R(n)],[w("implementation()"),"0x"+R(qe)],[w("name()"),"0x"+nt(i)],[w("symbol()"),"0x"+nt(l)],[w("decimals()"),"0x"+he(jn)],[w("totalSupply()"),"0x"+he(Wn)],[w("currency()"),"0x"+nt("USD")],[w("version()"),"0x"+nt("2")],[w("paused()"),"0x"+tt(s)],[w("pauser()"),"0x"+R(Ne)],[w("blacklister()"),"0x"+R(Ne)],[w("masterMinter()"),"0x"+R(Qe)],[w("owner()"),"0x"+R(Qe)],[w("mintingFinished()"),"0x"+tt(!1)],[w("balanceOf(address)"),"0x"+he(1500000n*10n**6n)],[w("isBlacklisted(address)"),"0x"+tt(!1)],[w("isMinter(address)"),"0x"+tt(!1)]]),d=(C,T,O,N)=>({address:"0x"+"aa".repeat(20),topics:[],data:N,blockNumber:"0x"+(Ft-2e5+T).toString(16),transactionHash:"0x"+O.repeat(32),logIndex:"0x1",kind:C}),k=[d("upgraded",120,"a1","0x"+R(qe)),d("adminChanged",40,"b2","0x"+R(a==="eoa"?Ne:Qe)+R(n))];function f(C,T){switch(C){case"eth_blockNumber":return"0x"+Ft.toString(16);case"eth_chainId":return"0x1";case"eth_getCode":{let O=String(T[0]).toLowerCase();return O===qe||O===Ht?p:O===n?g:O===Ne?"0x":c}case"eth_getStorageAt":return m.get(String(T[1]).toLowerCase())||et;case"eth_call":{let N="0x"+W(String(T[0]?.data||"")).toLowerCase().slice(0,8);if(y.has(N))return y.get(N);throw{code:3,message:"execution reverted"}}case"eth_getLogs":{let N=String(T[0]?.topics?.[0]||"").toLowerCase()===Ze.upgraded.toLowerCase()?"upgraded":"adminChanged";return k.filter(B=>B.kind===N).map(({kind:B,...M})=>M)}default:throw{code:-32601,message:`method ${C} not supported by demo fixtures`}}}return async function(T,O){let N=JSON.parse(O.body),B=_=>{try{return{jsonrpc:"2.0",id:_.id,result:f(_.method,_.params||[])}}catch(Z){return{jsonrpc:"2.0",id:_.id,error:{code:Z.code||-32e3,message:Z.message||"demo rpc error"}}}},M=Array.isArray(N)?N.map(B):B(N);return new Response(JSON.stringify(M),{status:200,headers:{"content-type":"application/json"}})}}var Kn="snap:",Gn=new Set(["critical","high","medium"]);function zt(e){let t=[],a=[];for(let n of String(e||"").split(",")){let o=n.trim();if(!o)continue;let r=o.indexOf(":");if(r<0){a.push(o);continue}let s=o.slice(0,r).trim().toLowerCase(),i=o.slice(r+1).trim().toLowerCase();if(!ce(s)||!/^0x[0-9a-f]{40}$/.test(i)){a.push(o);continue}t.some(l=>l.chain===s&&l.address===i)||t.push({chain:s,address:i})}return{entries:t,invalid:a}}function jt(e){return["1","true","yes","on"].includes(String(e??"").toLowerCase())}var Wt=new Map;function Kt(e){let t=e?.STATE;return t&&typeof t.get=="function"&&typeof t.put=="function"?{kind:"kv",get:a=>t.get(a),put:(a,n)=>t.put(a,n)}:{kind:"memory",get:async a=>Wt.get(a)??null,put:async(a,n)=>{Wt.set(a,n)}}}var Gt=e=>`${Kn}${e.chain}:${e.address}`;function Yn(e){return{chain:e.chain.key,address:e.address,blockNumber:e.blockNumber,checkedAt:e.fetchedAt,proxyCodeHash:e.contract.codeHash,proxyStandard:e.proxy.standard,implementation:e.implementation.address,implementationCodeHash:e.implementation.codeHash,admin:e.admin.address,adminKind:e.admin.kind,paused:e.token.paused,symbol:e.token.symbol,decimals:e.token.decimals,lastUpgradeBlock:e.events?.upgraded?.[0]?.blockNumber??null,findingKeys:(e.findings||[]).map(t=>`${t.severity}:${t.title}`),lastError:null}}var F=e=>e?e.length>20?`${e.slice(0,10)}\u2026${e.slice(-6)}`:e:"none";function Vn(e,t){let a=[],n=(r,s,i,l)=>a.push({severity:r,code:s,title:i,detail:l});if(!e)return t.lastError&&n("high","scan-failed","Watch target cannot be scanned",t.lastError),a;if(t.lastError)return e.lastError!==t.lastError&&n("high","scan-failed","Scan started failing",`${t.lastError}`),a;e.lastError&&n("info","scan-recovered","Scan recovered","The target answers again."),e.implementationCodeHash!==t.implementationCodeHash?n("critical","implementation-changed","Implementation bytecode changed",`${F(e.implementation)} ${F(e.implementationCodeHash)} \u2192 ${F(t.implementation)} ${F(t.implementationCodeHash)}`):e.implementation!==t.implementation&&n("critical","implementation-address-changed","Implementation pointer moved",`${F(e.implementation)} \u2192 ${F(t.implementation)} (identical bytecode)`),e.proxyCodeHash!==t.proxyCodeHash&&n("critical","proxy-code-changed","Proxy bytecode changed",`${F(e.proxyCodeHash)} \u2192 ${F(t.proxyCodeHash)}. An immutable proxy should never do this: suspect a replaced contract at the same address.`),e.admin!==t.admin?n("critical","admin-changed","Admin changed",`${F(e.admin)} (${e.adminKind}) \u2192 ${F(t.admin)} (${t.adminKind})`):e.adminKind!=="eoa"&&t.adminKind==="eoa"&&n("high","admin-became-eoa","Admin slot now holds an EOA",`${F(t.admin)} has no code.`),e.paused!==t.paused&&t.paused!==null&&n(t.paused?"high":"info",t.paused?"paused":"unpaused",t.paused?"Token is paused":"Token unpaused",t.paused?"Transfers are blocked for the whole token.":"Transfers are allowed again."),t.lastUpgradeBlock!==null&&e.lastUpgradeBlock!==null&&t.lastUpgradeBlock>e.lastUpgradeBlock&&n("critical","new-upgrade","New Upgraded event",`Block ${t.lastUpgradeBlock} (previous ${e.lastUpgradeBlock})`);let o=new Set(e.findingKeys||[]);for(let r of t.findingKeys||[]){if(o.has(r))continue;let[s,...i]=r.split(":");(s==="critical"||s==="high")&&n(s,"new-finding",`New finding: ${i.join(":")}`,"Appeared since the last check.")}return a}async function Xn(e,t,a={}){let n=e.SLACK_WEBHOOK||e.ALERT_WEBHOOK||"",o=t.filter(c=>Gn.has(c.severity));if(!o.length)return{sent:0,reason:"no alerting severities"};if(!n)return{sent:0,reason:"no webhook configured"};let r=a.fetchImpl||fetch,s=o.map(c=>`\u2022 *${c.severity.toUpperCase()}* ${c.title} \u2014 ${c.detail}
+  ${c.chain} \xB7 ${c.address}`),i=`FiatToken monitor: ${o.length} change(s)
+${s.join(`
+`)}`,l=n.includes("discord")?{content:i}:{text:i};try{let c=await r(n,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(l)});return{sent:1,status:c.status,ok:c.ok}}catch(c){return{sent:0,error:c.message}}}async function Yt(e={},t={}){let a=Date.now(),{entries:n,invalid:o}=zt(e.WATCHLIST),r=Kt(e),s=jt(e.DEMO)||jt(e.DEMO_MODE),i=e.DEMO_SCENARIO||"standard",l=t.fetchImpl||(s?at(i):fetch),c=[],p=[];for(let m of n){let y=ce(m.chain),d=Gt(m),k=null;try{let T=await r.get(d);k=T?JSON.parse(T):null}catch{k=null}let f;try{let T=await Je(y,m.address,{fetchImpl:l,rpcUrl:s?void 0:e[`RPC_${m.chain.toUpperCase()}`]||void 0,lookbackBlocks:Number(e.LOOKBACK_BLOCKS)||5e4});f=Yn(T)}catch(T){f={...k||{chain:m.chain,address:m.address},checkedAt:new Date().toISOString(),lastError:T.message}}let C=Vn(k,f).map(T=>({...T,chain:m.chain,address:m.address}));await r.put(d,JSON.stringify(f)),c.push({chain:m.chain,address:m.address,baseline:!k,error:f.lastError||null,alerts:C.length,implementation:f.implementation||null,implementationCodeHash:f.implementationCodeHash||null,admin:f.admin||null,adminKind:f.adminKind||null,paused:f.paused??null,checkedAt:f.checkedAt}),p.push(...C)}let g=t.notify===!1?{sent:0,reason:"notifications disabled"}:await Xn(e,p,{fetchImpl:t.webhookFetch||fetch});return{ok:!0,stateBackend:r.kind,watched:n.length,checked:c.length,invalid:o,alerts:p,results:c,notification:g,durationMs:Date.now()-a,demo:s}}async function Vt(e={}){let{entries:t,invalid:a}=zt(e.WATCHLIST),n=Kt(e),o=[];for(let r of t){let s=null;try{let i=await n.get(Gt(r));s=i?JSON.parse(i):null}catch{s=null}o.push({chain:r.chain,address:r.address,snapshot:s})}return{stateBackend:n.kind,watched:t.length,invalid:a,snapshots:o}}var Zn=["default-src 'none'","script-src 'self'","style-src 'self' 'unsafe-inline'","img-src 'self' data:","font-src 'self'","connect-src 'self' https://cloudflare-eth.com https://*.publicnode.com https://*.llamarpc.com https://arb1.arbitrum.io https://mainnet.optimism.io https://mainnet.base.org https://api.avax.network","base-uri 'none'","form-action 'none'","object-src 'none'","manifest-src 'self'","worker-src 'none'"].join("; "),Xt={"content-security-policy":Zn,"x-content-type-options":"nosniff","referrer-policy":"no-referrer","permissions-policy":"geolocation=(), microphone=(), camera=(), payment=()","cross-origin-opener-policy":"same-origin"};var fe=new Map;function Jn(e){let t=e?.STATE_COUNTERS||e?.STATE;return t&&typeof t.get=="function"&&typeof t.put=="function"?{kind:"kv",async get(a){return t.get(a)},async put(a,n,o){return t.put(a,n,o)}}:{kind:"memory",async get(a){let n=fe.get(a);return n?n.expiresAt<=Date.now()?(fe.delete(a),null):n.value:null},async put(a,n,o){let r=(o?.expirationTtl??120)*1e3;if(fe.set(a,{value:n,expiresAt:Date.now()+r}),fe.size>5e3){let s=Date.now();for(let[i,l]of fe)l.expiresAt<=s&&fe.delete(i)}}}}async function xt(e,t={}){let a=Number(t.limit??e?.RATE_LIMIT_SCAN??30),n=Number(t.windowSeconds??60),o=t.ip||null,r=t.now??Date.now(),s=t.bucket||"scan",i=(Math.floor(r/(n*1e3))+1)*n*1e3;if(!o)return{allowed:!0,limit:a,remaining:a,resetAt:i,backend:"none",skipped:"no client identity"};let l=Jn(e),c=Math.floor(r/(n*1e3)),p=`rl:${s}:${o}:${c}`,g=0;try{g=Number(await l.get(p))||0}catch{return{allowed:!0,limit:a,remaining:a,resetAt:i,backend:l.kind,skipped:"counter unavailable"}}if(g>=a)return{allowed:!1,limit:a,remaining:0,resetAt:i,backend:l.kind};try{await l.put(p,String(g+1),{expirationTtl:Math.max(60,n*2)})}catch{}return{allowed:!0,limit:a,remaining:Math.max(0,a-g-1),resetAt:i,backend:l.kind}}function ge(e){let t={"x-ratelimit-limit":String(e.limit),"x-ratelimit-remaining":String(e.remaining),"x-ratelimit-reset":String(Math.ceil(e.resetAt/1e3))};return e.skipped&&(t["x-ratelimit-skipped"]=e.skipped),t}var qn=2e6,Qn=1e3,ea=30,ta={"content-type":"application/json; charset=utf-8","cache-control":"no-store",...Xt};function L(e,t=200,a={}){return new Response(JSON.stringify(e,null,2),{status:t,headers:{...ta,...a}})}function na(e){return e==null?!1:["0","false","no","off"].includes(String(e).toLowerCase())}function Oe(e){if(e==null)return!1;let t=String(e).toLowerCase();return t==="1"||t==="true"||t==="yes"||t==="on"}function aa(e){try{let t=new URL(e);return t.protocol==="https:"&&!t.username&&!t.password}catch{return!1}}function Zt(e){return typeof e=="string"&&/^0x[0-9a-fA-F]{40}$/.test(e)}function ra(e,t,a,n){let o=Number.parseInt(e,10);return Number.isFinite(o)?Math.min(n,Math.max(a,o)):t}function Jt(e,t){return e[`RPC_${t.key.toUpperCase()}`]||e.RPC_URL||null}function oa(e,t){return Oe(t.DEMO)||Oe(t.DEMO_MODE)||Oe(e.searchParams.get("demo"))}async function qt(e,t={},a={}){let n=e.pathname.replace(/\/+$/,"")||"/";if(n==="/api/health")return L({ok:!0,service:"fiat-token-proxy-monitor",demoMode:Oe(t.DEMO)||Oe(t.DEMO_MODE),demoAvailable:!0,demoScenarios:Le,chains:Ue.map(o=>o.key),access:a.access?.mode==="enforced"?"enforced":"off",now:new Date().toISOString()});if(n==="/api/whoami"){let o=a.access?.mode==="enforced"?"enforced":"off";return L({ok:!0,access:o,email:a.access?.email??null,sub:a.access?.sub??null,note:o==="off"?"No Cloudflare Access policy is configured, so the dashboard is open to anyone with the URL.":"This request carried a valid Cloudflare Access session."})}if(n==="/api/chains")return L({ok:!0,demoAvailable:!0,demoScenarios:Le,chains:Ue.map(ut)});if(n==="/api/monitor/state"){let o=await Vt(t);return L({ok:!0,...o,note:o.stateBackend==="memory"?"No STATE KV binding: snapshots live in this isolate only, so cron runs cannot compare across invocations.":void 0})}if(n==="/api/monitor/run"){if(a.method&&a.method!=="POST")return L({ok:!1,error:"Use POST"},405);let o=t.MONITOR_TOKEN||"";if(!o)return L({ok:!1,error:"MONITOR_TOKEN is not configured",hint:"Set it with `wrangler secret put MONITOR_TOKEN`, or let the cron trigger run the monitor."},403);let r=a.headers;if(((r&&typeof r.get=="function"?r.get("x-monitor-token"):null)||r&&r["x-monitor-token"]||"")!==o)return L({ok:!1,error:"Bad or missing x-monitor-token"},401);let i=await xt(t,{ip:a.ip,bucket:"monitor",limit:t.RATE_LIMIT_MONITOR||10});if(!i.allowed)return L({ok:!1,error:"Rate limit exceeded"},429,{...ge(i),"retry-after":String(Math.max(1,Math.ceil((i.resetAt-Date.now())/1e3)))});let l=await Yt(t,{notify:!na(e.searchParams.get("dry")),fetchImpl:a.httpFetch});return L(l,200,ge(i))}if(n==="/api/endpoints"){let o=e.searchParams.get("chain")||"ethereum",r=ce(o);if(!r)return L({ok:!1,error:`Unknown chain "${o}"`},400);let s=String(t.DIRECT_ENDPOINTS||"").split(",").map(l=>l.trim()).filter(Boolean).filter(l=>aa(l)),i=[...new Set([r.rpc,...r.rpcFallbacks,...s].filter(Boolean))];return L({ok:!0,chain:r.key,chainId:r.chainId,endpoints:i,overrideIncluded:!1,note:"Used by browser-direct mode. Public endpoints must send permissive CORS headers. Any extra host must also be added to connect-src in src/lib/security.js and public/_headers."})}if(n==="/api/scan"){let o=e.searchParams.get("chain")||"ethereum",r=ce(o);if(!r)return L({ok:!1,error:`Unknown chain "${o}"`},400);let s=await xt(t,{ip:a.ip,bucket:"scan",limit:t.RATE_LIMIT_SCAN||30});if(!s.allowed)return L({ok:!1,error:"Rate limit exceeded",limit:s.limit,windowSeconds:60,retryAt:new Date(s.resetAt).toISOString(),hint:"Set RATE_LIMIT_SCAN to change the limit, or front the Worker with Cloudflare rate limiting rules."},429,{...ge(s),"retry-after":String(Math.max(1,Math.ceil((s.resetAt-Date.now())/1e3)))});let i=e.searchParams.get("address")||r.presets[0]?.address;if(!Zt(i))return L({ok:!1,error:"A valid 0x-prefixed address is required"},400);let l=e.searchParams.get("watch");if(l&&!Zt(l))return L({ok:!1,error:"watch must be a valid address"},400);let c=oa(e,t),p=e.searchParams.get("scenario"),g=Le.includes(p)?p:"standard",m=ra(e.searchParams.get("lookback"),2e5,Qn,qn),y=a.cache||null,d=y?new Request(`https://cache.internal/scan?chain=${r.key}&address=${i.toLowerCase()}&watch=${(l||"").toLowerCase()}&lookback=${m}${c?`&demo=1&scenario=${g}`:""}`):null;if(y&&!c){let k=await y.match(d);if(k)return k}try{let k=await Je(r,i,{demo:c,watchAddress:l||void 0,lookbackBlocks:m,rpcUrl:c?void 0:Jt(t,r)||r.rpc,fetchImpl:c?at(g):a.httpFetch||fetch}),f=L({ok:!0,scan:k,demo:c,scenario:c?g:void 0,available_chain:ut(r)},200,ge(s));if(y&&!c){let C=new Response(f.clone().body,f);C.headers.set("cache-control",`public, max-age=${ea}`);let T=y.put(d,C);a.waitUntil?a.waitUntil(T.catch(()=>{})):await T.catch(()=>{})}return f}catch(k){return L({ok:!1,error:"Scan failed",detail:k.message,hint:c?"Demo fixtures only answer the methods the scanner uses.":`Check that ${Jt(t,r)||r.rpc} answers eth_* calls, or set DEMO=1.`},502,ge(s))}}return L({ok:!1,error:"Not found"},404)}var wt="0x0000000000000000000000000000000000000000",gr="0x"+"00".repeat(32);function Be(e){return e.startsWith("0x")||e.startsWith("0X")?e.slice(2):e}function sa(e){return typeof e=="string"&&/^0x[0-9a-fA-F]*$/.test(e)}function Qt(e){return e.padStart(64,"0")}function rt(e){if(!sa(e)||Be(e).length!==40)throw new TypeError("encodeAddress: bad address "+e);return Qt(Be(e).toLowerCase())}function ot(e,...t){return e+t.map(a=>Qt(Be(a))).join("")}function ye(e,t){let a=t*64,n=e.slice(a,a+64);if(n.length!==64)throw new Error(`abi: payload too short for word ${t}`);return n.toLowerCase()}function _e(e){return e===""?0n:BigInt("0x"+e)}function ia(e){return"0x"+Be(e).slice(24).padStart(40,"0")}function ca(e){return _e(e)!==0n}function la(e,t){let a=Number(_e(ye(e,t)))*2,n=Number(_e(e.slice(a,a+64))),o=a+64,r=e.slice(o,o+n*2);return{hex:"0x"+r,text:da(r)}}function da(e){let t="";for(let a=0;a<e.length;a+=2){let n=parseInt(e.slice(a,a+2),16);n!==0&&(t+=String.fromCharCode(n))}try{let a=new Uint8Array(t.length);for(let n=0;n<t.length;n++)a[n]=t.charCodeAt(n);return new TextDecoder().decode(a).replace(/\u0000/g,"")}catch{return t}}function G(e,t){try{let a=Be(t||"");return a.length<64?{ok:!1,reason:"empty return data",values:[]}:{ok:!0,values:e.map((o,r)=>{if(o==="address")return ia(ye(a,r));if(o==="bool")return ca(ye(a,r));if(o==="bytes32")return"0x"+ye(a,r);if(o==="string"||o==="bytes")return la(a,r).text;if(/^uint\d*$/.test(o))return _e(ye(a,r)).toString();if(/^int\d*$/.test(o)){let s=_e(ye(a,r)),i=BigInt(o.slice(3)||256),l=1n<<i-1n;return(s>=l?s-(1n<<i):s).toString()}throw new TypeError("abi: unsupported type "+o)})}}catch(a){return{ok:!1,reason:a.message,values:[]}}}function St(e,t=18){let a=e.startsWith("-"),n=(a?e.slice(1):e).padStart(t+1,"0"),o=n.slice(0,n.length-t),r=n.slice(n.length-t).replace(/0+$/,"");r.length>6&&(r=r.slice(0,6));let s=o.replace(/\B(?=(\d{3})+(?!\d))/g,",");return(a?"-":"")+s+(r?"."+r:"")}var en=[0x0000000000000001n,0x0000000000008082n,0x800000000000808an,0x8000000080008000n,0x000000000000808bn,0x0000000080000001n,0x8000000080008081n,0x8000000000008009n,0x000000000000008an,0x0000000000000088n,0x0000000080008009n,0x000000008000000an,0x000000008000808bn,0x800000000000008bn,0x8000000000008089n,0x8000000000008003n,0x8000000000008002n,0x8000000000000080n,0x000000000000800an,0x800000008000000an,0x8000000080008081n,0x8000000000008080n,0x0000000080000001n,0x8000000080008008n],tn=new Int32Array(24),nn=new Int32Array(24);for(let e=0;e<24;e++)tn[e]=Number(en[e]&0xffffffffn)|0,nn[e]=Number(en[e]>>32n)|0;var pa=new Uint8Array(24),an=new Uint8Array(24),rn=new Uint8Array(24);{let e=1,t=0;for(let a=0;a<24;a++){let n=(a+1)*(a+2)/2%64,o=t,r=(2*e+3*t)%5;pa[a]=e+5*t,an[a]=o+5*r,rn[a]=n,e=o,t=r}}var st=136,I=new Int32Array(25),v=new Int32Array(25),it=new Int32Array(5),ct=new Int32Array(5);function ma(){for(let e=0;e<24;e++){for(let n=0;n<5;n++)it[n]=I[n]^I[n+5]^I[n+10]^I[n+15]^I[n+20],ct[n]=v[n]^v[n+5]^v[n+10]^v[n+15]^v[n+20];for(let n=0;n<5;n++){let o=(n+1)%5,r=(n+4)%5,s=it[r]^(it[o]<<1|ct[o]>>>31),i=ct[r]^(ct[o]<<1|it[o]>>>31);I[n]^=s,v[n]^=i,I[n+5]^=s,v[n+5]^=i,I[n+10]^=s,v[n+10]^=i,I[n+15]^=s,v[n+15]^=i,I[n+20]^=s,v[n+20]^=i}let t=I[1],a=v[1];for(let n=0;n<24;n++){let o=an[n],r=I[o],s=v[o],i=rn[n],l,c;if(i===0)l=t,c=a;else if(i<32)l=t<<i|a>>>32-i,c=a<<i|t>>>32-i;else if(i===32)l=a,c=t;else{let p=i-32;l=a<<p|t>>>32-p,c=t<<p|a>>>32-p}I[o]=l,v[o]=c,t=r,a=s}for(let n=0;n<25;n+=5){let o=I[n],r=I[n+1],s=I[n+2],i=I[n+3],l=I[n+4],c=v[n],p=v[n+1],g=v[n+2],m=v[n+3],y=v[n+4];I[n]=o^~r&s,v[n]=c^~p&g,I[n+1]=r^~s&i,v[n+1]=p^~g&m,I[n+2]=s^~i&l,v[n+2]=g^~m&y,I[n+3]=i^~l&o,v[n+3]=m^~y&c,I[n+4]=l^~o&r,v[n+4]=y^~c&p}I[0]^=tn[e],v[0]^=nn[e]}}var on=new Array(256);for(let e=0;e<256;e++)on[e]=e.toString(16).padStart(2,"0");var Y=new Uint8Array(32);function ua(e){if(e instanceof Uint8Array)return e;if(typeof e=="string")return new TextEncoder().encode(e);if(Array.isArray(e))return Uint8Array.from(e);throw new TypeError("keccak256: expected Uint8Array or string")}function Q(e){let t=ua(e),a=Math.ceil((t.length+1)/st)*st,n=new Uint8Array(a);n.set(t),n[t.length]^=1,n[a-1]^=128,I.fill(0),v.fill(0);for(let r=0;r<n.length;r+=st){for(let s=0;s<st/8;s++){let i=r+s*8;I[s]^=n[i]|n[i+1]<<8|n[i+2]<<16|n[i+3]<<24,v[s]^=n[i+4]|n[i+5]<<8|n[i+6]<<16|n[i+7]<<24}ma()}for(let r=0;r<4;r++){let s=I[r]>>>0,i=v[r]>>>0;Y[r*8]=s&255,Y[r*8+1]=s>>>8&255,Y[r*8+2]=s>>>16&255,Y[r*8+3]=s>>>24&255,Y[r*8+4]=i&255,Y[r*8+5]=i>>>8&255,Y[r*8+6]=i>>>16&255,Y[r*8+7]=i>>>24&255}let o="0x";for(let r=0;r<32;r++)o+=on[Y[r]];return o}function ha(e){return Q(e).slice(2)}function ee(e){return"0x"+ha(e).slice(0,8)}function At(e){return Q(e)}var be=class extends Error{constructor(t,{method:a,endpoint:n,code:o,data:r}={}){super(t),this.name="RpcError",this.method=a,this.endpoint=n,this.code=o,this.data=r}};function fa(e){let t=new AbortController,a=setTimeout(()=>t.abort(),e);return{signal:t.signal,done:()=>clearTimeout(a)}}async function sn(e,t,{fetchImpl:a=fetch,timeoutMs:n=15e3}={}){let{signal:o,done:r}=fa(n);try{let s=await a(e,{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify(t),signal:o});if(!s.ok){let l=await s.text().catch(()=>"");throw new be(`HTTP ${s.status} from RPC`,{endpoint:e,data:l.slice(0,300)})}return await s.json()}catch(s){throw s.name==="AbortError"?new be(`RPC timeout after ${n}ms`,{endpoint:e}):s instanceof be?s:new be(s.message||"RPC request failed",{endpoint:e})}finally{r()}}async function ke(e,t,a={}){if(t.length===0)return[];let n=t.map((s,i)=>({jsonrpc:"2.0",id:i,method:s.method,params:s.params||[]})),o=await sn(e,n,a);if(Array.isArray(o)){let s=new Map(o.map(i=>[i.id,i]));return n.map(i=>{let l=s.get(i.id);return l?l.error?{error:l.error}:{result:l.result}:{error:{message:"missing batch result"}}})}if(!(o&&o.error)){if(t.length===1&&o&&o.result!==void 0)return[{result:o.result}]}let r=[];for(let s of t)try{let i=await sn(e,{jsonrpc:"2.0",id:1,method:s.method,params:s.params||[]},a);r.push(i.error?{error:i.error}:{result:i.result})}catch(i){r.push({error:{message:i.message}})}return r}function ie(e){return!e||typeof e!="string"?"":(e.startsWith("0x")?e.slice(2):e).toLowerCase()}function te(e){let t=ie(e);return Math.floor(t.length/2)}function Pe(e){let t=ie(e);if(t.length===0)return null;let a=new Uint8Array(t.length/2);for(let n=0;n<a.length;n++)a[n]=parseInt(t.slice(n*2,n*2+2),16);return Q(a)}function xe(e){let t=ie(e);return t?"0x"+t.slice(-40).padStart(40,"0"):null}function we(e){let t=ie(e);return t===""||/^0+$/.test(t)}var cn=Q("org.zeppelinos.proxy.implementation"),ln=Q("org.zeppelinos.proxy.admin");function Tt(e){return"0x"+(BigInt(Q(e))-1n).toString(16).padStart(64,"0")}var dn=Tt("eip1967.proxy.implementation"),pn=Tt("eip1967.proxy.admin"),mn=Tt("eip1967.proxy.beacon");var un={upgraded:At("Upgraded(address)"),adminChanged:At("AdminChanged(address,address)")},Ct=[{key:"name",signature:"name()",type:"string"},{key:"symbol",signature:"symbol()",type:"string"},{key:"decimals",signature:"decimals()",type:"uint8"},{key:"totalSupply",signature:"totalSupply()",type:"uint256"},{key:"currency",signature:"currency()",type:"string"},{key:"version",signature:"version()",type:"string"},{key:"paused",signature:"paused()",type:"bool"},{key:"pauser",signature:"pauser()",type:"address"},{key:"blacklister",signature:"blacklister()",type:"address"},{key:"masterMinter",signature:"masterMinter()",type:"address"},{key:"owner",signature:"owner()",type:"address"},{key:"mintingFinished",signature:"mintingFinished()",type:"bool",legacy:!0}],Tr=Ct.filter(e=>e.legacy).map(e=>e.signature);function hn(e){return"0x"+BigInt(e).toString(16)}function De(e){if(typeof e!="string")return null;let t=ie(e);return!t||!/^[0-9a-f]+$/.test(t)?null:Number(BigInt("0x"+t))}function fn(e,t){return!e||!t?!1:e.toLowerCase()===t.toLowerCase()}function gn(e){return typeof e=="string"&&/^0x[0-9a-fA-F]{40}$/.test(e)}function ga(e){let t=a=>e.includes(ee(a).slice(2));return{admin:t("admin()"),implementation:t("implementation()"),upgradeTo:t("upgradeTo(address)"),upgradeToAndCall:t("upgradeToAndCall(address,bytes)"),changeAdmin:t("changeAdmin(address)")}}async function bn(e,t,a={}){let n=Date.now(),o=a.rpcUrl||e.rpc,r=a.fetchImpl||fetch,s=[];if(!gn(t))throw new Error(`Not a valid address: ${t}`);let i=[{key:"blockNumber",method:"eth_blockNumber",params:[]},{key:"code",method:"eth_getCode",params:[t,"latest"]},{key:"legacyAdmin",method:"eth_getStorageAt",params:[t,ln,"latest"]},{key:"legacyImpl",method:"eth_getStorageAt",params:[t,cn,"latest"]},{key:"eip1967Admin",method:"eth_getStorageAt",params:[t,pn,"latest"]},{key:"eip1967Impl",method:"eth_getStorageAt",params:[t,dn,"latest"]},{key:"beacon",method:"eth_getStorageAt",params:[t,mn,"latest"]},{key:"callAdmin",method:"eth_call",params:[{to:t,data:ee("admin()")},"latest"]},{key:"callImpl",method:"eth_call",params:[{to:t,data:ee("implementation()")},"latest"]}],l=await ke(o,i,{fetchImpl:r}),c={};if(i.forEach((b,A)=>{c[b.key]=l[A]}),c.blockNumber.error&&!c.code.result)throw new Error(`RPC ${o} did not answer: ${c.blockNumber.error.message||"unknown error"}`);let p=De(c.blockNumber.result),g=ie(c.code.result),m=te(g),y=m>0,d={standard:"none",legacy:{implementationSlot:cn,adminSlot:ln,implementationWord:c.legacyImpl.result||null,adminWord:c.legacyAdmin.result||null,implementation:we(c.legacyImpl.result)?null:xe(c.legacyImpl.result),admin:we(c.legacyAdmin.result)?null:xe(c.legacyAdmin.result)},eip1967:{implementationSlot:dn,adminSlot:pn,beaconSlot:mn,implementationWord:c.eip1967Impl.result||null,adminWord:c.eip1967Admin.result||null,beaconWord:c.beacon.result||null,implementation:we(c.eip1967Impl.result)?null:xe(c.eip1967Impl.result),admin:we(c.eip1967Admin.result)?null:xe(c.eip1967Admin.result),beacon:we(c.beacon.result)?null:xe(c.beacon.result)},getters:{admin:null,implementation:null}};if(c.callAdmin.result){let b=G(["address"],c.callAdmin.result);d.getters.admin=b.ok?b.values[0]:null}if(c.callImpl.result){let b=G(["address"],c.callImpl.result);d.getters.implementation=b.ok?b.values[0]:null}let k=d.getters.implementation&&d.getters.implementation!==wt?d.getters.implementation:d.legacy.implementation||d.eip1967.implementation,f=d.getters.admin&&d.getters.admin!==wt?d.getters.admin:d.legacy.admin||d.eip1967.admin,C=!!d.legacy.implementation,T=!!d.eip1967.implementation||!!d.eip1967.beacon;d.standard=C&&T?"mixed":C?"zos-legacy":T?"eip1967":"none",y&&(d.selectors=ga(g)),d.signals={slotMatchesGetter:!d.legacy.implementation&&!d.eip1967.implementation?!0:fn(k,d.legacy.implementation||d.eip1967.implementation),adminSlotMatchesGetter:!d.legacy.admin&&!d.eip1967.admin?!0:fn(f,d.legacy.admin||d.eip1967.admin)};let O=await ke(o,[k?{method:"eth_getCode",params:[k,"latest"]}:{method:"eth_blockNumber",params:[]},f?{method:"eth_getCode",params:[f,"latest"]}:{method:"eth_blockNumber",params:[]}],{fetchImpl:r}).catch(b=>(s.push(`Could not fetch code for implementation/admin: ${b.message}`),[{},{}])),N=k?O[0]?.result:null,B=f?O[1]?.result:null,M=te(N)>0,_=te(B)>0,Z=Ct.map(b=>({key:b.key,method:"eth_call",params:[{to:t,data:ee(b.signature)},"latest"]})),x={},U={};if(y){let b=await ke(o,Z,{fetchImpl:r});Z.forEach((A,P)=>{let D=b[P]||{},j=Ct.find(mt=>mt.key===A.key);if(D.error){U[A.key]=D.error.message||"call failed";return}let re=D.result;if(!re||re==="0x"){U[A.key]="no return data";return}let oe=G([j.type],re);if(!oe.ok){U[A.key]=oe.reason;return}x[A.key]=oe.values[0]})}let H=x.decimals!==void 0?Number(x.decimals):null,ae=x.totalSupply||null,Te=null;if(a.watchAddress&&gn(a.watchAddress)&&y){let b=a.watchAddress,A=await ke(o,[{method:"eth_call",params:[{to:t,data:ot(ee("balanceOf(address)"),rt(b))},"latest"]},{method:"eth_call",params:[{to:t,data:ot(ee("isBlacklisted(address)"),rt(b))},"latest"]},{method:"eth_call",params:[{to:t,data:ot(ee("isMinter(address)"),rt(b))},"latest"]}],{fetchImpl:r}).catch(()=>[]),P=A[0]?.result?G(["uint256"],A[0].result):{ok:!1},D=A[1]?.result?G(["bool"],A[1].result):{ok:!1},j=A[2]?.result?G(["bool"],A[2].result):{ok:!1};Te={address:b,balance:P.ok?P.values[0]:null,balanceFormatted:P.ok&&H!==null?St(P.values[0],H):null,blacklisted:D.ok?D.values[0]:null,minter:j.ok?j.values[0]:null}}let Ee=await ya(o,t,p,{fetchImpl:r,lookbackBlocks:a.lookbackBlocks}),pt=xa({chain:e,address:t,isContract:y,codeSize:m,codeHash:y?Pe(g):null,proxy:d,implementation:k,implementationIsContract:M,implementationCodeSize:te(N),admin:f,adminIsContract:_,adminCodeSize:te(B),tokenFields:x,tokenErrors:U,legacySet:C,eip1967Set:T,events:Ee});return{chain:{key:e.key,chainId:e.chainId,name:e.name,explorer:e.explorer,accent:e.accent},address:t.toLowerCase(),demo:!!a.demo,rpcEndpoint:o.replace(/\/\/.*@/,"//***@"),blockNumber:p,fetchedAt:new Date().toISOString(),latencyMs:Date.now()-n,contract:{isContract:y,codeSize:m,codeHash:y?Pe(g):null},proxy:{standard:d.standard,legacy:d.legacy,eip1967:d.eip1967,getters:d.getters,selectors:d.selectors||null,signals:d.signals},implementation:{address:k||null,isContract:M,codeSize:te(N),codeHash:M?Pe(N):null},admin:{address:f||null,isContract:_,codeSize:te(B),codeHash:_?Pe(B):null,kind:_?"contract":f?"eoa":"none"},token:{name:x.name??null,symbol:x.symbol??null,decimals:H,totalSupply:ae,totalSupplyFormatted:ae&&H!==null?St(ae,H):null,currency:x.currency??null,version:x.version??null,paused:x.paused??null,mintingFinished:x.mintingFinished??null,errors:U},roles:{owner:x.owner??null,masterMinter:x.masterMinter??null,pauser:x.pauser??null,blacklister:x.blacklister??null},watch:Te,events:Ee,findings:pt,warnings:s}}async function ya(e,t,a,n){let{fetchImpl:o,lookbackBlocks:r=2e5}=n,s={range:null,upgraded:[],adminChanged:[],truncated:!1,note:null};if(a===null)return{...s,note:"block number unavailable"};let i=p=>Math.max(0,a-p),l=[r,5e4,1e4,2e3].filter((p,g,m)=>p<=r&&m.indexOf(p)===g),c=null;for(let p of l){let g=[{method:"eth_getLogs",params:[{address:t,fromBlock:hn(i(p)),toBlock:"latest",topics:[un.upgraded]}]},{method:"eth_getLogs",params:[{address:t,fromBlock:hn(i(p)),toBlock:"latest",topics:[un.adminChanged]}]}];try{let m=await ke(e,g,{fetchImpl:o}),y=m.find(f=>f.error);if(y){c=y.error.message;continue}let d=(m[0].result||[]).map(ba).filter(Boolean),k=(m[1].result||[]).map(ka).filter(Boolean);return{range:{fromBlock:i(p),toBlock:a,blocks:p,effectiveLookback:p},upgraded:d.sort((f,C)=>C.blockNumber-f.blockNumber),adminChanged:k.sort((f,C)=>C.blockNumber-f.blockNumber),truncated:p<r,note:d.length===0&&k.length===0?`No upgrade or admin-change events in the last ${p.toLocaleString("en-US")} blocks`:null}}catch(m){c=m.message}}return{...s,note:`Could not read logs: ${c||"unknown error"}`}}function ba(e){if(!e||!e.data)return null;let t=G(["address"],e.data);return t.ok?{type:"Upgraded",blockNumber:De(e.blockNumber),transactionHash:e.transactionHash,implementation:t.values[0],logIndex:De(e.logIndex)??0}:null}function ka(e){if(!e||!e.data)return null;let t=G(["address","address"],e.data);return t.ok?{type:"AdminChanged",blockNumber:De(e.blockNumber),transactionHash:e.transactionHash,previousAdmin:t.values[0],newAdmin:t.values[1],logIndex:De(e.logIndex)??0}:null}var yn={critical:0,high:1,medium:2,low:3,info:4};function xa(e){let t=[],a=(r,s,i,l)=>t.push({severity:r,title:s,detail:i,hint:l});if(!e.isContract)return a("critical","No contract at this address",`The address holds ${e.codeSize} bytes of code on ${e.chain.name}. Nothing will delegate here, and any UI pointing at it is wrong.`,"Double-check the address and the selected chain."),t;let{proxy:n}=e;if(n.standard==="none"&&a("medium","No proxy pointers found","Neither the legacy zOS slots nor the EIP-1967 slots hold an implementation address. This looks like a plain (non-proxy) contract, or a proxy that uses a custom slot layout.",'Upgrade risk is lower, but any "is this the official token?" check now depends on the bytecode itself.'),n.standard==="zos-legacy"&&a("info","Legacy zOS slots, not EIP-1967",'Implementation and admin live at keccak256("org.zeppelinos.proxy.implementation") and keccak256("org.zeppelinos.proxy.admin"). Tools that only read the standard EIP-1967 slots will report this proxy as "not a proxy" or show the wrong implementation.',"Read both slot families \u2014 that is exactly what this dashboard does."),n.standard==="mixed"&&a("critical","Both slot families are populated","The proxy has a legacy zOS implementation pointer AND an EIP-1967 pointer. A genuine FiatTokenProxy only ever writes the legacy slots, so two populated families usually means a second proxy layer, a migrated proxy, or an impostor contract built to look legitimate to different tools.","Compare each pointer against the address you expected, and read the proxy bytecode hash."),n.eip1967.beacon&&a("medium","Beacon pointer is set",`The EIP-1967 beacon slot points at ${n.eip1967.beacon}. An upgradeable beacon can change the implementation for every proxy that references it, which is a different (and broader) trust model than this contract implements.`,"Confirm the beacon owner before trusting implementation reads."),n.signals.slotMatchesGetter||a("critical","implementation() disagrees with the storage slot",`The getter returns ${e.proxy.getters.implementation}, the slot holds ${n.legacy.implementation||n.eip1967.implementation}. Only one of them actually receives the delegatecall, so tooling that trusts the getter may be watching the wrong contract.`,"Trust the slot for what executes; treat the getter as a claim to be verified."),n.signals.adminSlotMatchesGetter||a("critical","admin() disagrees with the storage slot",`The getter returns ${n.getters.admin}, the slot holds ${n.legacy.admin||n.eip1967.admin}. Whoever controls the slot \u2014 not the getter \u2014 can upgrade this contract.`,"Do not rely on admin() alone when assessing upgrade authority."),e.implementation?e.implementationIsContract||a("critical","Implementation has no code",`The implementation pointer is ${e.implementation} but no code lives there.`,"The proxy is bricked. Only an admin upgrade can repair it."):a("critical","No implementation address","The proxy points at nothing. Every call either reverts or falls through to nothing, so the token is dead until an admin sets an implementation.","If this is freshly deployed, upgradeTo() has not been called yet \u2014 and the admin slot may still be uninitialised."),e.admin?e.adminIsContract?a("low","Upgrade authority is a contract",`${e.admin} holds ${e.adminCodeSize} bytes of code, so upgrades go through contract logic \u2014 typically a multisig or a timelock. On-chain code does not prove it is a multisig, or that its threshold and signer set are sane.`,"Verify the multisig/timelock configuration out-of-band and record the signer set."):a("high","Upgrade authority is a single EOA",`${e.admin} is an externally owned account: one private key can replace the implementation and therefore rewrite every balance, allowance and blacklist entry. There is no timelock between that key signing and the change taking effect.`,"For a production token, compare this against the published admin (a multisig). If it is not the documented address, that is an incident."):a("critical","No admin recorded","The admin slot is empty. In this contract the constructor sets msg.sender as admin, so an empty admin slot means the proxy was never properly initialised \u2014 or the slot was overwritten by an implementation that collided with it.","Treat upgrade authority as unknown, not absent: whoever can trigger initialisation may claim it."),e.proxy.selectors&&!e.proxy.selectors.upgradeTo&&a("medium","Proxy bytecode lacks upgradeTo()","The expected admin selectors were not found in the runtime bytecode, so this is probably not the FiatTokenProxy build in this repo even though the slots look similar.","Compare the code hash against the known-good deployment for this chain."),e.proxy.selectors&&e.proxy.selectors.upgradeToAndCall&&a("info","upgradeToAndCall is available to the admin","The admin can swap the implementation and run an arbitrary call in the same transaction. Inside that call msg.sender is the proxy itself, so any initialiser the new implementation exposes is effectively callable by the admin \u2014 and if the implementation leaves an initialiser unguarded, by anyone.","After any upgrade, check that no public initialiser was left callable."),e.tokenErrors.name&&a("medium","Implementation does not answer name()","The delegatecall target did not return ERC-20 metadata. It may be a different kind of contract, a paused/malformed token, or an implementation that expects initialisation first.","Read the implementation address directly to see what it actually is."),e.tokenFields.paused===!0&&a("high","Token is paused","Transfers are currently blocked for the whole token by the pauser role.","Expect failed transfers; a pause is a privileged action worth alerting on."),e.tokenFields.mintingFinished===!0&&a("info","mintingFinished is true","The legacy finalize() path has been closed, so masterMinter-driven minting is capped by the remaining minter allowances.",null),e.events&&!e.events.note&&e.events.upgraded.length>0){let r=e.events.upgraded[0];a("info",`Last upgrade at block ${r.blockNumber.toLocaleString("en-US")}`,`Upgraded(${r.implementation}) emitted in tx ${r.transactionHash}.`,"Diff the new implementation bytecode against the previous one before trusting it.")}return t.sort((r,s)=>yn[r.severity]-yn[s.severity]),t}var wa=[{key:"ethereum",chainId:1,name:"Ethereum",short:"ETH",nativeSymbol:"ETH",explorer:"https://etherscan.io",rpc:"https://cloudflare-eth.com",rpcFallbacks:["https://ethereum-rpc.publicnode.com","https://eth.llamarpc.com"],accent:"#627eea",presets:[{label:"USDC",address:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",note:"Centre / Circle native USDC proxy"}]},{key:"polygon",chainId:137,name:"Polygon",short:"POL",nativeSymbol:"POL",explorer:"https://polygonscan.com",rpc:"https://polygon-bor-rpc.publicnode.com",rpcFallbacks:["https://polygon.llamarpc.com"],accent:"#8247e5",presets:[{label:"USDC.e",address:"0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"arbitrum",chainId:42161,name:"Arbitrum One",short:"ARB",nativeSymbol:"ETH",explorer:"https://arbiscan.io",rpc:"https://arb1.arbitrum.io/rpc",rpcFallbacks:["https://arbitrum.llamarpc.com"],accent:"#28a0f0",presets:[{label:"USDC.e",address:"0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"optimism",chainId:10,name:"OP Mainnet",short:"OP",nativeSymbol:"ETH",explorer:"https://optimistic.etherscan.io",rpc:"https://mainnet.optimism.io",rpcFallbacks:["https://optimism.llamarpc.com"],accent:"#ff0420",presets:[{label:"USDC.e",address:"0x7F5c764cBc14f9669B88837ca1490cCa17c31607",note:"Bridged FiatTokenProxy"},{label:"USDC (native)",address:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",note:"Not a FiatTokenProxy \u2014 useful contrast"}]},{key:"base",chainId:8453,name:"Base",short:"BASE",nativeSymbol:"ETH",explorer:"https://basescan.org",rpc:"https://mainnet.base.org",rpcFallbacks:["https://base.llamarpc.com"],accent:"#0052ff",presets:[{label:"USDC",address:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",note:"Native USDC on Base"}]},{key:"avalanche",chainId:43114,name:"Avalanche C-Chain",short:"AVAX",nativeSymbol:"AVAX",explorer:"https://snowtrace.io",rpc:"https://api.avax.network/ext/bc/C/rpc",rpcFallbacks:["https://avalanche-c-chain-rpc.publicnode.com"],accent:"#e84142",presets:[{label:"USDC",address:"0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",note:"Native USDC on Avalanche"}]}];function kn(e){return wa.find(t=>t.key===e)||null}async function Sa({chain:e,address:t,endpoints:a,watch:n,lookback:o}){let r=kn(e);if(!r)throw new Error(`Unknown chain "${e}"`);let s=[],i=(a&&a.length?a:[r.rpc,...r.rpcFallbacks]).filter(Boolean);for(let c of i){let p=Date.now();try{let g=await bn(r,t,{rpcUrl:c,watchAddress:n||void 0,lookbackBlocks:o||5e4});return s.push({endpoint:c,ok:!0,ms:Date.now()-p}),{scan:g,endpoint:c,attempts:s}}catch(g){s.push({endpoint:c,ok:!1,ms:Date.now()-p,error:g.message})}}let l=new Error(`No RPC endpoint answered from your browser (${i.length} tried). This is usually CORS or a blocked host on your network.`);throw l.attempts=s,l}window.directScan=Sa;document.dispatchEvent(new Event("direct-scan-ready"));var S={chains:[],chain:null,scan:null,timer:null,loading:!1,direct:!1},u=e=>document.querySelector(e),Ae=(()=>{try{let e="ftpm:probe";return window.localStorage.setItem(e,"1"),window.localStorage.removeItem(e),window.localStorage}catch{return null}})(),xn=e=>{try{return Ae?Ae.getItem(e):null}catch{return null}},wn=(e,t)=>{try{Ae&&Ae.setItem(e,t)}catch{}},Aa=e=>{try{Ae&&Ae.removeItem(e)}catch{}},h=e=>String(e??"").replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),Re=e=>e==null||e===""?"\u2014":e;function Se(e){return!e||e.length<20?e||"\u2014":`${e.slice(0,10)}\u2026${e.slice(-8)}`}function $t(e,t="copy"){return`<button class="copy" type="button" data-copy="${h(e)}">${h(t)}</button>`}function Me(e,t){return e?`<span class="addr mono wrap">${t?`<a href="${h(t)}/address/${h(e)}" target="_blank" rel="noreferrer noopener">${h(e)}</a>`:h(e)}${$t(e)}</span>`:'<span class="dim">not set</span>'}function Sn(e){return e?`<span class="addr mono" title="${h(e)}">${h(Se(e))}${$t(e)}</span>`:'<span class="dim">\u2014</span>'}function X({title:e,badge:t="",body:a,wide:n=!1}){return`
+    <section class="card${n?" wide":""}">
+      <div class="card-head">
+        <h2 class="card-title">${h(e)}</h2>
+        ${t}
+      </div>
+      ${a}
+    </section>`}function V(e){let t=u("#toast");t.textContent=e,t.classList.add("show"),clearTimeout(V._timer),V._timer=setTimeout(()=>t.classList.remove("show"),1600)}async function Ca(){await Ta();try{let e=await fetch("/api/chains"),t=await e.json();if(!e.ok||t.ok===!1){Ce(t.error||`Could not load chain list (HTTP ${e.status})`,t.detail||t.hint||"");return}S.chains=t.chains||[],Ea(),$a(),await ne()}catch(e){Ce("Could not load chain list",e.message)}}async function Ta(){let e=u("#auth-chip");if(e)try{let t=await fetch("/api/whoami");if(!t.ok)return;let a=await t.json();if(a.access!=="enforced")return;e.textContent=a.email?`signed in \xB7 ${a.email}`:"signed in",e.classList.remove("hidden")}catch{}}function Ea(){let e=u("#chain");e.innerHTML=S.chains.map(t=>`<option value="${h(t.key)}">${h(t.name)} \xB7 ${t.chainId}</option>`).join(""),e.addEventListener("change",()=>{S.chain=S.chains.find(t=>t.key===e.value),u("#address").value=S.chain.presets[0]?.address||"",dt(),ne()})}function dt(){let e=u("#presets"),t=S.chain?.presets||[];e.innerHTML=t.map(a=>`
+      <button class="chip" type="button" data-address="${h(a.address)}"
+        title="${h(a.note||"")}"
+        aria-pressed="${u("#address").value.toLowerCase()===a.address.toLowerCase()}">
+        ${h(a.label)}
+      </button>`).join("")}function $a(){let e=new URLSearchParams(location.hash.replace(/^#/,"")),t=e.get("chain"),a=S.chains.find(n=>n.key===t)||S.chains[0];S.chain=a,u("#chain").value=a.key,u("#address").value=e.get("address")||a.presets[0]?.address||"",u("#watch").value=e.get("watch")||"",dt()}function Ia(){let e=new URLSearchParams;e.set("chain",S.chain.key),e.set("address",u("#address").value.trim()),u("#watch").value.trim()&&e.set("watch",u("#watch").value.trim()),history.replaceState(null,"",`#${e.toString()}`)}async function ne(){let e=u("#address").value.trim(),t=S.chain;if(!t)return;if(!/^0x[0-9a-fA-F]{40}$/.test(e)){u("#address").classList.add("invalid"),Ce("That is not an address",`Expected 20 hex bytes, got "${e}"`);return}if(u("#address").classList.remove("invalid"),An(),Ia(),S.loading)return;S.loading=!0;let a=u("#refresh");if(a.disabled=!0,a.textContent="Scanning\u2026",S.direct){await va(e),S.loading=!1,a.disabled=!1,a.textContent="Refresh";return}try{let n=new URLSearchParams({chain:t.key,address:e}),o=u("#watch").value.trim();/^0x[0-9a-fA-F]{40}$/.test(o)&&n.set("watch",o);let r=u("#scenario").value;n.set("scenario",r);let i=await(await fetch(`/api/scan?${n.toString()}`)).json();if(!i.ok)throw Object.assign(new Error(i.error||"scan failed"),{detail:i.detail,hint:i.hint});S.scan=i.scan,lt(i)}catch(n){Ce(n.message||"Scan failed",[n.detail,n.hint].filter(Boolean).join(" \u2014 "))}finally{S.loading=!1,a.disabled=!1,a.textContent="Refresh"}}async function va(e){An();let t=S.chain;if(typeof window.directScan!="function"){Ce("Browser-direct mode is not available",'/direct.js did not load. Reload the page; if it still fails, untick "Read chain in my browser".');return}try{let n=await(await fetch(`/api/endpoints?chain=${encodeURIComponent(t.key)}`)).json();if(!n.ok)throw new Error(n.error||"could not read RPC endpoints");let o=await window.directScan({chain:t.key,address:e,endpoints:n.endpoints,watch:u("#watch").value.trim()||void 0,lookback:5e4});lt({ok:!0,scan:o.scan,demo:!1,direct:!0,endpoint:o.endpoint,attempts:o.attempts})}catch(a){let n=(a.attempts||[]).map(o=>`${o.endpoint}: ${o.error||"failed"}`).join(" \xB7 ");Ce("Could not read the chain from this browser",[a.message,n].filter(Boolean).join(" \u2014 "))}}function lt(e){S.scanPayload=e;let t=e.scan;u("#placeholder").classList.add("hidden"),u("#results").classList.remove("hidden"),u("#demo-banner").classList.toggle("hidden",!e.demo),u("#scenario-wrap").classList.toggle("hidden",!e.demo),u("#direct-banner").classList.toggle("hidden",!e.direct),e.direct&&(u("#direct-endpoint").textContent=e.endpoint||"\u2014"),u("#mode-badge").textContent=e.demo?`demo \xB7 ${e.scenario}`:e.direct?"browser-direct":"live",u("#mode-badge").className=`badge ${e.demo?"warn":"ok"}`,u("#last-scan").textContent=`scanned ${new Date(t.fetchedAt).toLocaleTimeString()} \xB7 ${t.latencyMs}ms`,u("#raw-json").textContent=JSON.stringify(e,null,2),Na(t),u("#grid").innerHTML=[La(t),Oa(t),Ba(t),_a(t),Pa(t),Da(t),Ra(t),Ma(t),Ua(t)].filter(Boolean).join(""),Ha(t)}function Na(e){let t=e.findings.reduce((n,o)=>(n[o.severity]=(n[o.severity]||0)+1,n),{}),a=["critical","high","medium","low","info"].filter(n=>t[n]).map(n=>`${t[n]} ${n}`).join(" \xB7 ");u("#meta").innerHTML=`
+    <span><b>${h(e.chain.name)}</b> <span class="dot">\xB7</span> chain ${e.chain.chainId}</span>
+    <span>block <b>${e.blockNumber?.toLocaleString("en-US")??"\u2014"}</b></span>
+    <span>proxy code <b>${e.contract.codeSize.toLocaleString("en-US")} B</b></span>
+    <span>impl code <b>${e.implementation.codeSize.toLocaleString("en-US")} B</b></span>
+    <span>findings <b>${a||"none"}</b></span>
+  `}function La(e){let t=e.findings,a=t[0]?.severity,o=`<span class="badge ${a==="critical"||a==="high"?"bad":a==="medium"?"warn":"ok"}">${t.length} finding${t.length===1?"":"s"}</span>`,r=t.length?`<div class="findings">${t.map(s=>`
+        <article class="finding" data-sev="${h(s.severity)}">
+          <div class="finding-head">
+            <span class="sev">${h(s.severity)}</span>
+            <h3>${h(s.title)}</h3>
+          </div>
+          <p>${h(s.detail)}</p>
+          ${s.hint?`<div class="hint">${h(s.hint)}</div>`:""}
+        </article>`).join("")}</div>`:'<p class="empty-state">No structural problems detected in this pass.</p>';return X({title:"Security signals",badge:o,body:r,wide:!0})}function Oa(e){let t=e.proxy.standard,a={"zos-legacy":["legacy zOS slots","accent"],eip1967:["EIP-1967 slots","accent"],mixed:["both slot families","bad"],none:["no proxy pointers","warn"]},[n,o]=a[t]||["unknown","warn"],r=e.proxy.selectors,s=r?`<div class="selectors">
+        ${Object.entries(r).map(([i,l])=>`<span class="sel ${l?"present":"absent"}" title="${l?"selector found in runtime bytecode":"selector not found"}">${h(i)}</span>`).join("")}
+      </div>`:'<span class="dim">bytecode not readable</span>';return X({title:"Proxy identity",badge:`<span class="badge ${o}">${h(n)}</span>`,body:`
+      <dl class="kv">
+        <dt>Address</dt><dd>${Me(e.address,e.chain.explorer)}</dd>
+        <dt>Proxy code</dt><dd>${e.contract.codeSize} bytes</dd>
+        <dt>Code hash</dt><dd>${Sn(e.contract.codeHash)}</dd>
+        <dt>Admin slot</dt><dd>${e.proxy.signals.adminSlotMatchesGetter?'<span class="badge ok">getter agrees</span>':'<span class="badge bad">getter disagrees</span>'}</dd>
+        <dt>Impl. slot</dt><dd>${e.proxy.signals.slotMatchesGetter?'<span class="badge ok">getter agrees</span>':'<span class="badge bad">getter disagrees</span>'}</dd>
+      </dl>
+      <div class="section-label">Admin selectors in runtime code</div>
+      ${s}
+    `})}function Ba(e){let t=e.admin,a=t.kind==="eoa"?'<span class="badge bad">single EOA</span>':t.kind==="contract"?'<span class="badge ok">contract</span>':'<span class="badge bad">unset</span>',n=`
+    <dl class="kv">
+      <dt>Authority</dt><dd>${Me(t.address,e.chain.explorer)}</dd>
+      <dt>Type</dt><dd>${a}</dd>
+      <dt>Code</dt><dd>${t.isContract?`${t.codeSize} bytes`:'<span class="dim">no code \u2014 externally owned</span>'}</dd>
+      <dt>Can</dt><dd class="muted" style="font-size:12.5px">upgradeTo \xB7 upgradeToAndCall \xB7 changeAdmin \u2014 and nothing else through this proxy</dd>
+    </dl>
+    <p class="empty-state" style="margin-top:12px;font-size:12px">
+      The admin cannot fall through to token logic: <code class="mono">_willFallback()</code> reverts
+      when <code class="mono">msg.sender == admin</code>. That protects the operator from calling
+      <code class="mono">transfer</code> by accident \u2014 it does not limit upgrade power.
+    </p>`;return X({title:"Upgrade authority",badge:a,body:n})}function _a(e){let t=e.implementation,a=Et(e),n=xn(a),o=n&&n===t.codeHash,r="";n&&(r=o?'<span class="badge ok">hash matches pin</span>':'<span class="badge bad">hash CHANGED since pin</span>');let s=`
+    <dl class="kv">
+      <dt>Address</dt><dd>${Me(t.address,e.chain.explorer)}</dd>
+      <dt>Code</dt><dd>${t.isContract?`${t.codeSize.toLocaleString("en-US")} bytes`:'<span class="badge bad">no code</span>'}</dd>
+      <dt>Code hash</dt><dd>${Sn(t.codeHash)}</dd>
+    </dl>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="ghost" type="button" data-pin="${h(t.codeHash||"")}">
+        ${n?"Re-pin current hash":"Pin current hash"}
+      </button>
+      ${n?'<button class="ghost" type="button" data-unpin="1">Clear pin</button>':""}
+      ${r}
+    </div>
+    <p class="empty-state" style="margin-top:10px;font-size:12px">
+      Pinning stores this bytecode hash in your browser. A later scan that returns a different
+      hash means the implementation was swapped \u2014 exactly what an upgrade looks like.
+    </p>`;return X({title:"Implementation",badge:r,body:s})}function Pa(e){let t=e.token,a=t.symbol||"",n=!t.name&&!t.symbol,o=t.paused?'<span class="badge bad">paused</span>':n?'<span class="badge warn">no ERC-20 answers</span>':'<span class="badge ok">responding</span>',r=n?`<p class="empty-state">The implementation did not answer basic ERC-20 getters through the proxy.
+         That is normal for a proxy with no implementation, and suspicious for a live token.</p>
+       <dl class="kv"><dt>Errors</dt><dd class="mono" style="font-size:11.5px">${h(Object.keys(t.errors).join(", ")||"none")}</dd></dl>`:`
+      <div class="big">${h(t.totalSupplyFormatted??"\u2014")} <span class="muted" style="font-size:13px">${h(a)}</span></div>
+      <div class="dim" style="font-size:11.5px;margin-top:2px">total supply, ${h(Re(t.decimals))} decimals</div>
+      <dl class="kv" style="margin-top:14px">
+        <dt>Name</dt><dd>${h(Re(t.name))}</dd>
+        <dt>Symbol</dt><dd class="mono">${h(Re(t.symbol))}</dd>
+        <dt>Currency</dt><dd class="mono">${h(Re(t.currency))}</dd>
+        <dt>Version</dt><dd class="mono">${h(Re(t.version))}</dd>
+        <dt>Paused</dt><dd>${t.paused===null?'<span class="dim">n/a</span>':t.paused?'<span class="badge bad">true</span>':'<span class="badge ok">false</span>'}</dd>
+      </dl>`;return X({title:"Token state (via delegatecall)",badge:o,body:r})}function Da(e){let t=e.roles,a=[["Owner",t.owner],["Master minter",t.masterMinter],["Pauser",t.pauser],["Blacklister",t.blacklister]],n=r=>r&&e.admin.address&&r.toLowerCase()===e.admin.address.toLowerCase(),o=`<div class="roles">${a.map(([r,s])=>`
+      <div class="role">
+        <span class="role-name">${h(r)}</span>
+        <span>${Me(s,e.chain.explorer)}${n(s)?' <span class="badge warn">= admin</span>':""}</span>
+      </div>`).join("")}</div>
+    <p class="empty-state" style="margin-top:12px;font-size:12px">
+      These are the token's own privileged roles. They cannot upgrade code, but they can pause
+      transfers, blacklist addresses and mint within minter allowances.
+    </p>`;return X({title:"Token roles",body:o})}function Ra(e){let t=(n,o,r,s,i)=>{let l=!s;return`<tr>
+      <td class="tag">${h(n)}</td>
+      <td>${h(Se(o))}${$t(o)}</td>
+      <td class="${l?"empty":""}">${l?"empty":h(Se(r||""))}</td>
+      <td class="${l?"empty":""}">${l?"\u2014":h(s)}</td>
+    </tr>`},a=`
+    <div class="section-label">Legacy zOS slots (what this contract actually uses)</div>
+    <table>
+      <thead><tr><th>Pointer</th><th>Slot</th><th>Raw word</th><th>Decoded</th></tr></thead>
+      <tbody>
+        ${t("implementation",e.proxy.legacy.implementationSlot,e.proxy.legacy.implementationWord,e.proxy.legacy.implementation)}
+        ${t("admin",e.proxy.legacy.adminSlot,e.proxy.legacy.adminWord,e.proxy.legacy.admin)}
+      </tbody>
+    </table>
+    <div class="section-label">EIP-1967 slots (what generic tooling reads)</div>
+    <table>
+      <thead><tr><th>Pointer</th><th>Slot</th><th>Raw word</th><th>Decoded</th></tr></thead>
+      <tbody>
+        ${t("implementation",e.proxy.eip1967.implementationSlot,e.proxy.eip1967.implementationWord,e.proxy.eip1967.implementation)}
+        ${t("admin",e.proxy.eip1967.adminSlot,e.proxy.eip1967.adminWord,e.proxy.eip1967.admin)}
+        ${t("beacon",e.proxy.eip1967.beaconSlot,e.proxy.eip1967.beaconWord,e.proxy.eip1967.beacon)}
+      </tbody>
+    </table>
+    <p class="empty-state" style="margin-top:12px;font-size:12px">
+      An implementation pointer in the legacy slots with empty EIP-1967 slots is the expected
+      fingerprint of this FiatTokenProxy build. Both families populated is not.
+    </p>`;return X({title:"Storage slots",body:a,wide:!0})}function Ma(e){let t=e.events,a=[...(t.upgraded||[]).map(r=>({kind:"upgraded",title:"Implementation upgraded",address:r.implementation,blockNumber:r.blockNumber,tx:r.transactionHash})),...(t.adminChanged||[]).map(r=>({kind:"adminChanged",title:`Admin changed \u2192 ${Se(r.newAdmin)}`,address:r.newAdmin,blockNumber:r.blockNumber,tx:r.transactionHash,previous:r.previousAdmin}))].sort((r,s)=>(s.blockNumber||0)-(r.blockNumber||0)),n=`<span class="badge">${a.length} event${a.length===1?"":"s"}</span>`,o=a.length?`<div class="timeline">${a.map(r=>`
+        <div class="tl-item" data-kind="${h(r.kind)}">
+          <span class="tl-dot"></span>
+          <div>
+            <div class="tl-title">${h(r.title)}</div>
+            <div class="tl-sub">
+              block ${r.blockNumber?.toLocaleString("en-US")??"\u2014"} \xB7
+              <a href="${h(e.chain.explorer)}/tx/${h(r.tx)}" target="_blank" rel="noreferrer noopener">${h(Se(r.tx))}</a>
+              ${r.kind==="upgraded"?` \xB7 impl ${h(Se(r.address))}`:""}
+            </div>
+          </div>
+        </div>`).join("")}</div>`:`<p class="empty-state">${h(t.note||"No upgrade events found in the scanned window.")}</p>
+       <p class="empty-state" style="font-size:12px">
+         Upgrades are rare, so an empty window is normal. Widen the lookback with
+         <code class="mono">&amp;lookback=2000000</code> on the API for more history.
+       </p>`;return X({title:"Upgrade history",badge:n,body:`${o}
+      <div class="meta-strip" style="border:none;margin:12px 0 0;padding:0">
+        <span>window ${t.range?`${t.range.fromBlock.toLocaleString("en-US")} \u2192 ${t.range.toBlock.toLocaleString("en-US")}`:"unavailable"}</span>
+        <span class="dim">${h(t.range?`${t.range.blocks.toLocaleString("en-US")} blocks`:"")}</span>
+      </div>`,wide:!0})}function Ua(e){let t=e.watch;if(!t)return"";let a=`
+    <dl class="kv">
+      <dt>Address</dt><dd>${Me(t.address,e.chain.explorer)}</dd>
+      <dt>Balance</dt><dd class="mono">${h(t.balanceFormatted??"n/a")} ${h(e.token.symbol||"")}</dd>
+      <dt>Blacklisted</dt><dd>${t.blacklisted===null?'<span class="dim">n/a</span>':t.blacklisted?'<span class="badge bad">yes</span>':'<span class="badge ok">no</span>'}</dd>
+      <dt>Minter</dt><dd>${t.minter===null?'<span class="dim">n/a</span>':t.minter?'<span class="badge warn">yes</span>':'<span class="badge ok">no</span>'}</dd>
+    </dl>`;return X({title:"Watched address",body:a})}function Et(e){return`ftpm:pin:${e.chain.chainId}:${e.address}`}function Ha(e){document.querySelectorAll("[data-copy]").forEach(n=>{n.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(n.dataset.copy),V("Copied")}catch{V("Clipboard blocked by the browser")}})});let t=document.querySelector("[data-pin]");t&&t.addEventListener("click",()=>{let n=t.dataset.pin;n&&(wn(Et(e),n),V("Pinned implementation hash"),S.scanPayload&&lt(S.scanPayload))});let a=document.querySelector("[data-unpin]");a&&a.addEventListener("click",()=>{Aa(Et(e)),V("Pin cleared"),S.scanPayload&&lt(S.scanPayload)})}function Ce(e,t){u("#error-banner").classList.remove("hidden"),u("#error-title").textContent=e,u("#error-detail").textContent=t||"",u("#mode-badge").textContent="error",u("#mode-badge").className="badge bad"}function An(){u("#error-banner").classList.add("hidden")}u("#controls").addEventListener("submit",e=>{e.preventDefault(),ne()});u("#refresh").addEventListener("click",()=>ne());u("#presets").addEventListener("click",e=>{let t=e.target.closest("[data-address]");t&&(u("#address").value=t.dataset.address,dt(),ne())});u("#scenario").addEventListener("change",()=>ne());u("#direct").addEventListener("change",e=>{S.direct=e.target.checked,wn("ftpm:direct",S.direct?"1":"0"),V(S.direct?"Reading the chain in your browser":"Reading via the server"),ne()});u("#address").addEventListener("input",dt);S.direct=xn("ftpm:direct")==="1";u("#direct").checked=S.direct;u("#auto").addEventListener("change",e=>{clearInterval(S.timer),e.target.checked?(S.timer=setInterval(()=>ne(),3e4),V("Auto-refresh on (30s)")):V("Auto-refresh off")});Ca();var Cn=typeof globalThis.fetch=="function"?globalThis.fetch.bind(globalThis):null;globalThis.fetch=async(e,t)=>{let a=typeof e=="string"?e:e&&e.url?e.url:String(e),n=new URL(a,globalThis.location.href);if(n.pathname.startsWith("/api/"))return qt(n,{DEMO:"1"},{});if(Cn)return Cn(e,t);throw new Error("No network in this copy")};})();
+
+</script>
+</body>
+</html>
