@@ -58,6 +58,47 @@ check('endpoints include fallbacks', endpoints.body.endpoints.length >= 2);
 const badEndpoints = await call('/api/endpoints?chain=klingon');
 check('endpoints rejects unknown chains', badEndpoints.status === 400);
 
+// A server-side override is usually an API-keyed provider URL. This response is
+// served to a browser, so handing it out would publish the key.
+const keyed = await call('/api/endpoints?chain=ethereum', {
+  RPC_ETHEREUM: 'https://eth-mainnet.g.alchemy.com/v2/SUPERSECRET',
+  RPC_URL: 'https://rpc.example/v3/ALSO_SECRET',
+});
+check(
+  'endpoints never expose the configured RPC override',
+  !JSON.stringify(keyed.body).includes('SUPERSECRET') && !JSON.stringify(keyed.body).includes('ALSO_SECRET'),
+  JSON.stringify(keyed.body),
+);
+check('endpoints says the override was withheld', keyed.body.overrideIncluded === false);
+check(
+  'endpoints still returns the public hosts when an override is set',
+  keyed.body.endpoints.length >= 2 && keyed.body.endpoints.every((entry) => entry.startsWith('https://')),
+  JSON.stringify(keyed.body.endpoints),
+);
+
+const extra = await call('/api/endpoints?chain=ethereum', {
+  DIRECT_ENDPOINTS: 'https://my-public-node.example/rpc, https://user:pass@leaky.example, not-a-url',
+});
+check(
+  'DIRECT_ENDPOINTS adds explicit public hosts',
+  extra.body.endpoints.includes('https://my-public-node.example/rpc'),
+  JSON.stringify(extra.body.endpoints),
+);
+check(
+  'DIRECT_ENDPOINTS drops URLs with embedded credentials',
+  !extra.body.endpoints.some((entry) => entry.includes('leaky.example')),
+  JSON.stringify(extra.body.endpoints),
+);
+check(
+  'DIRECT_ENDPOINTS drops anything that is not a URL',
+  !extra.body.endpoints.some((entry) => entry === 'not-a-url'),
+  JSON.stringify(extra.body.endpoints),
+);
+check(
+  'endpoints de-duplicates across configured and built-in hosts',
+  new Set(extra.body.endpoints).size === extra.body.endpoints.length,
+);
+
 const missing = await call('/api/scan?chain=ethereum&demo=1');
 check(
   'scan defaults to the chain preset when address is omitted',

@@ -38,6 +38,19 @@ function truthy(value) {
   return text === '1' || text === 'true' || text === 'yes' || text === 'on';
 }
 
+/**
+ * True for an https URL with no embedded credentials. Browser-direct mode runs
+ * in the visitor's tab, so anything it is handed is public by definition.
+ */
+function isPublicUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function validAddress(value) {
   return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
 }
@@ -172,15 +185,27 @@ export async function handleApi(url, env = {}, options = {}) {
     const chain = chainByKey(chainKey);
     if (!chain) return json({ ok: false, error: `Unknown chain "${chainKey}"` }, 400);
 
-    const configured = env[`RPC_${chain.key.toUpperCase()}`];
-    const publicEndpoints = [configured, chain.rpc, ...chain.rpcFallbacks].filter(Boolean);
+    // Deliberately NOT included: RPC_<CHAIN> / RPC_URL. Those hold whatever the
+    // operator configured — usually an API-keyed provider — and this response is
+    // served to a browser. Handing it out would publish the key and bill the
+    // visitor's scans to it. Extra public hosts go in DIRECT_ENDPOINTS instead.
+    const extra = String(env.DIRECT_ENDPOINTS || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean)
+      // No credentials in the URL: https://user:key@host leaks just as badly.
+      .filter((value) => isPublicUrl(value));
+
+    const endpoints = [...new Set([chain.rpc, ...chain.rpcFallbacks, ...extra].filter(Boolean))];
 
     return json({
       ok: true,
       chain: chain.key,
       chainId: chain.chainId,
-      endpoints: [...new Set(publicEndpoints)],
-      note: 'Used by browser-direct mode. Public endpoints must send permissive CORS headers.',
+      endpoints,
+      // Naming the exclusion keeps a surprising empty list from looking like a bug.
+      overrideIncluded: false,
+      note: 'Used by browser-direct mode. Public endpoints must send permissive CORS headers. Any extra host must also be added to connect-src in src/lib/security.js and public/_headers.',
     });
   }
 
