@@ -148,6 +148,25 @@ export async function handleApi(url, env = {}, options = {}) {
     return json(result, 200, rateLimitHeaders(gate));
   }
 
+  // RPC endpoints for browser-direct mode. Kept out of /api/chains so that
+  // response stays a pure description of the UI's options.
+  if (path === '/api/endpoints') {
+    const chainKey = url.searchParams.get('chain') || 'ethereum';
+    const chain = chainByKey(chainKey);
+    if (!chain) return json({ ok: false, error: `Unknown chain "${chainKey}"` }, 400);
+
+    const configured = env[`RPC_${chain.key.toUpperCase()}`];
+    const publicEndpoints = [configured, chain.rpc, ...chain.rpcFallbacks].filter(Boolean);
+
+    return json({
+      ok: true,
+      chain: chain.key,
+      chainId: chain.chainId,
+      endpoints: [...new Set(publicEndpoints)],
+      note: 'Used by browser-direct mode. Public endpoints must send permissive CORS headers.',
+    });
+  }
+
   if (path === '/api/scan') {
     const chainKey = url.searchParams.get('chain') || 'ethereum';
     const chain = chainByKey(chainKey);

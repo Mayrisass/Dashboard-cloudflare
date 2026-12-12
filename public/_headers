@@ -6,7 +6,7 @@
 # public deployment.
 
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'; worker-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflare-eth.com https://*.publicnode.com https://*.llamarpc.com https://arb1.arbitrum.io https://mainnet.optimism.io https://mainnet.base.org https://api.avax.network; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'; worker-src 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()

@@ -49,6 +49,15 @@ check('chains carry presets', chains.body.chains.every((chain) => Array.isArray(
 check('chains do not leak rpc urls', JSON.stringify(chains.body).includes('http') &&
   !chains.body.chains.some((chain) => 'rpc' in chain || 'rpcFallbacks' in chain));
 
+const endpoints = await call('/api/endpoints?chain=ethereum');
+check('endpoints route 200', endpoints.status === 200);
+check('endpoints lists RPC urls', Array.isArray(endpoints.body.endpoints) && endpoints.body.endpoints.length > 0);
+check('endpoints are https', endpoints.body.endpoints.every((entry) => entry.startsWith('https://')));
+check('endpoints include fallbacks', endpoints.body.endpoints.length >= 2);
+
+const badEndpoints = await call('/api/endpoints?chain=klingon');
+check('endpoints rejects unknown chains', badEndpoints.status === 400);
+
 const missing = await call('/api/scan?chain=ethereum&demo=1');
 check(
   'scan defaults to the chain preset when address is omitted',

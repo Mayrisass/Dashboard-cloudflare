@@ -17,7 +17,10 @@
     "tail": "wrangler tail",
     "verify:live": "node scripts/live-verify.mjs",
     "bench:keccak": "node scripts/bench-keccak.mjs",
-    "surface:refresh": "node scripts/refresh-upstream-surface.mjs"
+    "surface:refresh": "node scripts/refresh-upstream-surface.mjs",
+    "sync:web": "node scripts/sync-web-libs.mjs",
+    "predev": "node scripts/sync-web-libs.mjs",
+    "predev:demo": "node scripts/sync-web-libs.mjs"
   },
   "devDependencies": {
     "jsdom": "^31.2.0",
