@@ -115,7 +115,7 @@ export function createMockFetch(scenario = 'standard', options = {}) {
     [selector('decimals()'), '0x' + uintWord(DECIMALS)],
     [selector('totalSupply()'), '0x' + uintWord(TOTAL_SUPPLY)],
     [selector('currency()'), '0x' + stringPayload('USD')],
-    [selector('version()'), '0x' + stringPayload('2.2')],
+    [selector('version()'), '0x' + stringPayload('2')],
     [selector('paused()'), '0x' + boolWord(paused)],
     [selector('pauser()'), '0x' + word(EOA_ADMIN)],
     [selector('blacklister()'), '0x' + word(EOA_ADMIN)],

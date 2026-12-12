@@ -192,6 +192,8 @@ npm test
   plus an empty-address case.
 * `test/api.check.mjs` — routing, validation, the demo toggle, the live
   edge-cache path (store then hit, with no second RPC call) and the 502 error shape.
+* `test/abi-surface.check.mjs` — every probed getter checked against the vendored
+  upstream surface (existence, return type, read-only), plus slot-constant parity.
 * `test/security.check.mjs` — CSP/`_headers` parity, policy-vs-source compatibility
   (no inline scripts, handlers or eval), the rate limiter's window maths and its
   degrade-open behaviour.
@@ -203,6 +205,34 @@ CI runs the lot on every push, then does a `wrangler deploy --dry-run` so a brok
 import or config cannot reach `main` and fail at deploy time.
 
 ---
+
+## Provenance: are the getters real?
+
+The scanner calls `name()`, `currency()`, `version()`, `blacklister()`… on whatever
+implementation sits behind the proxy. Those were originally assumptions read off the
+flattened source, which is a bad basis for a tool that reports "n/a" as a fact.
+
+`contracts/abi/upstream-surface.json` is a vendored snapshot of Circle's own contracts
+(`circlefin/stablecoin-evm`), recording every public state variable and external function
+of the `FiatTokenV2_2` inheritance chain, the proxy's five functions, and its two storage
+slot constants — with the upstream commit as provenance. `test/abi-surface.check.mjs`
+asserts every probe exists, returns the type we decode, and is read-only; that the proxy
+exposes the five admin functions; and that the upstream slots are byte-identical to the
+ones this repo derives with its own keccak.
+
+It also settled two things worth knowing:
+
+- **`mintingFinished()` is legacy.** Present on the original V1 deployments, absent from
+  modern implementations. It is still probed, but marked `legacy` — a revert there is
+  expected, not a fault.
+- **`version()` returns `"2"`,** not a `"2.2"`-style string, on V2_1 and later.
+
+Refresh it deliberately against a local clone:
+
+```bash
+git clone --depth 1 https://github.com/circlefin/stablecoin-evm /tmp/stablecoin-evm
+npm run surface:refresh -- --repo=/tmp/stablecoin-evm
+```
 
 ## Security posture
 

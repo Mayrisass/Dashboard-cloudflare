@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/**
+ * Regenerate `contracts/abi/upstream-surface.json` from a local clone of
+ * Circle's contracts.
+ *
+ * The dashboard probes getters it does not own (`name()`, `currency()`,
+ * `version()`, …). Until now those were assumptions from reading the flattened
+ * source. This records the authoritative surface — public state variables and
+ * external functions of the FiatTokenV2_2 inheritance chain, plus the proxy's
+ * own functions and storage slots — with the upstream commit as provenance, so
+ * `test/abi-surface.check.mjs` can assert the probes exist and return the types
+ * we decode.
+ *
+ * It is NOT run in CI: the vendored JSON is committed, and this script exists so
+ * the snapshot can be refreshed deliberately.
+ *
+ *   git clone --depth 1 https://github.com/circlefin/stablecoin-evm /tmp/stablecoin-evm
+ *   node scripts/refresh-upstream-surface.mjs --repo=/tmp/stablecoin-evm
+ */
+
+import { execFileSync } from 'node:child_process';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const repoArg = args.find((arg) => arg.startsWith('--repo='));
+if (!repoArg) {
+  console.error('Usage: node scripts/refresh-upstream-surface.mjs --repo=/path/to/stablecoin-evm');
+  process.exit(2);
+}
+const repo = repoArg.slice('--repo='.length);
+
+/** Files in the FiatTokenV2_2 inheritance chain, in roughly base-first order. */
+const IMPLEMENTATION_FILES = [
+  'contracts/v1/Ownable.sol',
+  'contracts/v1/Pausable.sol',
+  'contracts/v1/Blacklistable.sol',
+  'contracts/v1/AbstractFiatTokenV1.sol',
+  'contracts/v1/FiatTokenV1.sol',
+  'contracts/v2/EIP712Domain.sol',
+  'contracts/v2/EIP2612.sol',
+  'contracts/v2/EIP3009.sol',
+  'contracts/v2/AbstractFiatTokenV2.sol',
+  'contracts/v2/FiatTokenV2.sol',
+  'contracts/v2/FiatTokenV2_1.sol',
+  'contracts/v2/FiatTokenV2_2.sol',
+];
+
+const PROXY_FILES = [
+  'contracts/upgradeability/Proxy.sol',
+  'contracts/upgradeability/UpgradeabilityProxy.sol',
+  'contracts/upgradeability/AdminUpgradeabilityProxy.sol',
+  'contracts/v1/FiatTokenProxy.sol',
+];
+
+/** Strip location qualifiers and parameter names to get a canonical ABI type. */
+function canonicalType(param) {
+  const cleaned = param
+    .replace(/\b(memory|calldata|storage|indexed)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  const [type] = cleaned.split(' ');
+  return type;
+}
+
+function parseParams(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  return trimmed
+    .split(',')
+    .map((param) => canonicalType(param))
+    .filter(Boolean);
+}
+
+function parseFile(text) {
+  const functions = {};
+  const stateVars = {};
+
+  // Functions: capture name, params, and the qualifiers/returns before the body.
+  const fnRe = /function\s+(\w+)\s*\(([^)]*)\)([^{;]*)[{;]/g;
+  let match;
+  while ((match = fnRe.exec(text))) {
+    const [, name, params, tail] = match;
+    if (!/\b(external|public)\b/.test(tail)) continue; // skip internal/private
+    const returnsMatch = tail.match(/returns\s*\(([^)]*)\)/);
+    const signature = `${name}(${parseParams(params).join(',')})`;
+    functions[signature] = {
+      stateMutability: /\bpure\b/.test(tail)
+        ? 'pure'
+        : /\bview\b/.test(tail)
+          ? 'view'
+          : /\bpayable\b/.test(tail)
+            ? 'payable'
+            : 'nonpayable',
+      returns: returnsMatch ? parseParams(returnsMatch[1]) : [],
+    };
+  }
+
+  // Public state variables produce getters with the same signature.
+  const varRe = /^\s*(string|bytes|bytes32|bool|address|u?int\d*)\s+public\s+(?:constant\s+)?(\w+)\s*(?:=[^;]*)?;/gm;
+  while ((match = varRe.exec(text))) {
+    const [, type, name] = match;
+    stateVars[`${name}()`] = { stateMutability: 'view', returns: [type], kind: 'public-state-variable' };
+  }
+
+  return { functions, stateVars };
+}
+
+const surface = {};
+const files = {};
+for (const file of IMPLEMENTATION_FILES) {
+  try {
+    const text = await readFile(join(repo, file), 'utf8');
+    const { functions, stateVars } = parseFile(text);
+    files[file] = { functions: Object.keys(functions), stateVars: Object.keys(stateVars) };
+    Object.assign(surface, functions, stateVars);
+  } catch {
+    files[file] = 'missing';
+  }
+}
+
+const proxy = { functions: {}, slots: {} };
+for (const file of PROXY_FILES) {
+  try {
+    const text = await readFile(join(repo, file), 'utf8');
+    const { functions } = parseFile(text);
+    Object.assign(proxy.functions, functions);
+    const slotMatches = [...text.matchAll(/(\w+_SLOT)\s*=\s*(0x[0-9a-f]{64})/g)];
+    for (const [, label, value] of slotMatches) {
+      proxy.slots[label.toLowerCase()] = value;
+    }
+  } catch {
+    proxy.slots[file] = 'missing';
+  }
+}
+
+const commit = execFileSync('git', ['-C', repo, 'log', '-1', '--format=%H%n%cs'], { encoding: 'utf8' })
+  .trim()
+  .split('\n');
+
+const doc = {
+  '$comment':
+    'Generated by scripts/refresh-upstream-surface.mjs. Do not hand-edit: refresh it from the upstream repo so the provenance below stays true.',
+  source: {
+    repo: 'https://github.com/circlefin/stablecoin-evm',
+    commit: commit[0],
+    commitDate: commit[1],
+    retrieved: new Date().toISOString().slice(0, 10),
+    chain: 'FiatTokenV2_2 → V2_1 → V2 → V1 → AbstractFiatTokenV1 + Ownable/Pausable/Blacklistable',
+  },
+  proxy: {
+    slots: proxy.slots,
+    functions: proxy.functions,
+  },
+  implementation: {
+    files,
+    surface,
+  },
+};
+
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, '..', 'contracts', 'abi', 'upstream-surface.json');
+await mkdir(dirname(out), { recursive: true });
+await writeFile(out, JSON.stringify(doc, null, 2) + '\n');
+
+console.log(`wrote ${out}`);
+console.log(`  upstream commit ${doc.source.commit.slice(0, 7)} (${doc.source.commitDate})`);
+console.log(`  implementation surface: ${Object.keys(surface).length} entries`);
+console.log(`  proxy functions: ${Object.keys(proxy.functions).length}, slots: ${Object.keys(proxy.slots).length}`);

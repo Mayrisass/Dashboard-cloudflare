@@ -61,8 +61,14 @@ export const TOKEN_READS = [
   { key: 'blacklister', signature: 'blacklister()', type: 'address' },
   { key: 'masterMinter', signature: 'masterMinter()', type: 'address' },
   { key: 'owner', signature: 'owner()', type: 'address' },
-  { key: 'mintingFinished', signature: 'mintingFinished()', type: 'bool' },
+  // Legacy: present on the original V1 deployments, removed from later
+  // implementations (verified against circlefin/stablecoin-evm). Probed
+  // opportunistically — a revert is expected on modern contracts, not a fault.
+  { key: 'mintingFinished', signature: 'mintingFinished()', type: 'bool', legacy: true },
 ];
+
+/** Token getters that modern implementations no longer expose. */
+export const LEGACY_TOKEN_READS = TOKEN_READS.filter((read) => read.legacy).map((read) => read.signature);
 
 /* ------------------------------------------------------------------ helpers */
 
