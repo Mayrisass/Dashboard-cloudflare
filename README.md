@@ -63,6 +63,19 @@ non-zero on any failure — so it drops into CI unchanged.
 RPC endpoints are overridable per chain: `RPC_ETHEREUM`, `RPC_POLYGON`, `RPC_ARBITRUM`,
 `RPC_OPTIMISM`, `RPC_BASE`, `RPC_AVALANCHE` (or `RPC_URL` for all).
 
+### No terminal? Read the chain in your browser
+
+Tick **Read chain in my browser** in the dashboard. The page then asks
+`GET /api/endpoints?chain=…` for a public endpoint list and runs the *same* scan code
+locally, so the read happens from your machine and never touches the Worker's egress.
+The blue banner names the endpoint that answered, the badge switches to
+`browser-direct`, and if every endpoint fails the error lists each host with its reason.
+
+The preference is remembered in `localStorage['ftpm:direct']`. `connect-src` in
+`src/lib/security.js` *and* `public/_headers` must keep listing the same hosts; the
+browser imports `public/lib/*`, generated from `src/lib/*` by `npm run sync:web`
+(runs automatically on `npm run dev`). `test/web-libs.check.mjs` fails on drift.
+
 ---
 
 ## API
