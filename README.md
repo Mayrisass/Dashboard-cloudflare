@@ -42,6 +42,24 @@ fixtures that answer through the *same* decoding path. Demo mode has three scena
 `standard` (multisig admin), `eoa` (single-key admin), `mixed` (both slot families
 populated) — so you can watch the findings engine change its verdict.
 
+## Verify against real chains
+
+Fixtures prove the decoding logic; only a live run proves it against real bytes.
+
+```bash
+node scripts/live-verify.mjs        # 6 known proxies → one report
+node scripts/live-verify.mjs --only=ethereum
+node scripts/live-verify.mjs --chain=ethereum --address=0x… --rpc=https://your-node
+node scripts/live-verify.mjs --mock # self-test, no network
+```
+
+Per target it asserts: proxy has code · legacy zOS pointers in use (not EIP-1967) ·
+implementation slot == getter · admin slot == getter · implementation is a contract ·
+admin is a contract (not an EOA) · `decimals == 6` · symbol present. It also groups the
+scanned proxies by runtime bytecode hash (bridge deployments of one build should hash
+identically), writes `live-verify-report.json`, prints a paste-ready summary, and exits
+non-zero on any failure — so it drops into CI unchanged.
+
 RPC endpoints are overridable per chain: `RPC_ETHEREUM`, `RPC_POLYGON`, `RPC_ARBITRUM`,
 `RPC_OPTIMISM`, `RPC_BASE`, `RPC_AVALANCHE` (or `RPC_URL` for all).
 

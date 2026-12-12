@@ -14,7 +14,8 @@
     "test": "node test/run.mjs",
     "deploy": "wrangler deploy",
     "preview": "wrangler dev",
-    "tail": "wrangler tail"
+    "tail": "wrangler tail",
+    "verify:live": "node scripts/live-verify.mjs"
   },
   "devDependencies": {
     "jsdom": "^31.2.0",
